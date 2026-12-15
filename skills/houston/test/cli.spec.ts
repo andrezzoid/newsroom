@@ -1539,6 +1539,27 @@ describe("GitHub Issues tickets", () => {
     );
   });
 
+  test("preflight fails on a skill missing from houston's plugin and not linked on its own", async () => {
+    const home = mkdtempSync(join(tmpdir(), "home-"));
+    const skills = join(home, ".claude", "skills");
+    // A copy of houston's plugin that lacks houston: its manifest, and every
+    // other skill linked into its skills/.
+    const plugin = join(skills, "newsroom");
+    const newsroom = join(import.meta.dirname, "..", "..", "..");
+    mkdirSync(join(plugin, "skills"), { recursive: true });
+    symlinkSync(join(newsroom, ".claude-plugin"), join(plugin, ".claude-plugin"));
+    const source = join(newsroom, "skills");
+    for (const s of expectedSkills(source).filter((s) => s !== "houston"))
+      symlinkSync(join(source, s), join(plugin, "skills", s));
+    routes(current());
+    const env = { HOME: home, LINEAR_API_KEY: "", HOUSTON_GITHUB_REPOS: "" };
+    const path = clone();
+    expect((await run(["preflight"], env, path)).out).toMatch(/^fail\s+skills\s.*: houston$/m);
+
+    symlinkSync(join(source, "houston"), join(skills, "houston"));
+    expect((await run(["preflight"], env, path)).out).toMatch(/^ok\s+skills\s/m);
+  });
+
   test("preflight doesn't count another plugin's skills of the same names", async () => {
     const home = mkdtempSync(join(tmpdir(), "home-"));
     const other = join(home, ".claude", "skills", "other");
