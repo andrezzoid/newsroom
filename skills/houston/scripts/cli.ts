@@ -780,6 +780,17 @@ export function expectedSkills(skillsDir = SKILLS_DIR): string[] {
     .map((d) => d.name);
 }
 
+// The skills/ folder of each plugin in a skills folder. Claude Code loads an
+// entry there that holds .claude-plugin/ as a plugin, named by its manifest
+// rather than the entry, with its skills under skills/ unless the manifest
+// points elsewhere, which this doesn't follow. None when the folder is absent.
+function pluginSkillDirs(skillsDir: string): string[] {
+  if (!existsSync(skillsDir)) return [];
+  return readdirSync(skillsDir)
+    .filter((n) => existsSync(join(skillsDir, n, ".claude-plugin")))
+    .map((n) => join(skillsDir, n, "skills"));
+}
+
 async function preflight(a: Args) {
   const checks: Check[] = [];
   const add = (name: string, level: Check["level"], detail: string) =>
@@ -815,20 +826,23 @@ async function preflight(a: Args) {
   for (const f of failed) add(f.name, failed.length < trackers.length ? "warn" : "fail", f.message);
 
   // A skill counts as installed in the user's skills or in the clone's own
-  // .claude/skills, where a cloud session on this repo finds it.
+  // .claude/skills, where a cloud session on this repo finds it: linked there
+  // on its own, as scripts/cloud-setup.sh does, or inside a plugin linked
+  // there, as newsroom is when installed whole.
   const root = forge.repoRoot();
   const skillDirs = [
     join(homedir(), ".claude", "skills"),
     ...(root ? [join(root, ".claude", "skills")] : []),
   ];
+  const searched = skillDirs.flatMap((d) => [d, ...pluginSkillDirs(d)]);
   const missing = expectedSkills().filter(
-    (s) => !skillDirs.some((d) => existsSync(join(d, s, "SKILL.md"))),
+    (s) => !searched.some((d) => existsSync(join(d, s, "SKILL.md"))),
   );
   add(
     "skills",
     missing.length ? "fail" : "ok",
     missing.length
-      ? `missing in ${skillDirs.join(" and ")}: ${missing.join(", ")}`
+      ? `missing in ${skillDirs.join(" and ")}, alone or in a plugin: ${missing.join(", ")}`
       : `all ${expectedSkills().length} installed`,
   );
 

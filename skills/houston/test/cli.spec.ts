@@ -1505,6 +1505,37 @@ describe("GitHub Issues tickets", () => {
     expect(preflight.out).not.toContain("missing in");
   });
 
+  test("preflight counts the skills of newsroom installed as one plugin as installed", async () => {
+    const home = mkdtempSync(join(tmpdir(), "home-"));
+    mkdirSync(join(home, ".claude", "skills"), { recursive: true });
+    // The plugin link's name is the user's choice: Claude Code names the
+    // plugin from its manifest.
+    const newsroom = join(import.meta.dirname, "..", "..", "..");
+    symlinkSync(newsroom, join(home, ".claude", "skills", "harness"));
+    routes(current());
+    const preflight = await run(
+      ["preflight"],
+      { HOME: home, LINEAR_API_KEY: "", HOUSTON_GITHUB_REPOS: "" },
+      clone(),
+    );
+    expect(preflight.out).toMatch(/^ok\s+skills\s/m);
+  });
+
+  test("preflight counts a skill linked on its own as installed, and fails on one in neither place", async () => {
+    const home = mkdtempSync(join(tmpdir(), "home-"));
+    const skills = join(home, ".claude", "skills");
+    mkdirSync(skills, { recursive: true });
+    const source = join(import.meta.dirname, "..", "..");
+    for (const s of expectedSkills(source)) symlinkSync(join(source, s), join(skills, s));
+    routes(current());
+    const env = { HOME: home, LINEAR_API_KEY: "", HOUSTON_GITHUB_REPOS: "" };
+    const path = clone();
+    expect((await run(["preflight"], env, path)).out).toMatch(/^ok\s+skills\s/m);
+
+    rmSync(join(skills, "tdd"));
+    expect((await run(["preflight"], env, path)).out).toMatch(/^fail\s+skills\s.*: tdd$/m);
+  });
+
   test("start assigns the viewer, labels it in-progress and logs the session", async () => {
     const r = await run(["mission", "start", "#12", "--repo", "o/r"], gh);
     expect(r.err).toBe("");
