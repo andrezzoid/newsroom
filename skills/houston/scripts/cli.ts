@@ -770,7 +770,7 @@ async function stats(a: Args) {
 
 type Check = { name: string; level: "ok" | "warn" | "fail"; detail: string };
 
-// Every skill folder next to this one must also be in ~/.claude/skills.
+// The skill folders next to this one, each of which preflight expects installed.
 export function expectedSkills(skillsDir = SKILLS_DIR): string[] {
   return readdirSync(skillsDir, { withFileTypes: true })
     .filter(
@@ -780,15 +780,35 @@ export function expectedSkills(skillsDir = SKILLS_DIR): string[] {
     .map((d) => d.name);
 }
 
-// The skills/ folder of each plugin in a skills folder. Claude Code loads an
-// entry there that holds .claude-plugin/ as a plugin, named by its manifest
-// rather than the entry, with its skills under skills/ unless the manifest
-// points elsewhere, which this doesn't follow. None when the folder is absent.
-function pluginSkillDirs(skillsDir: string): string[] {
-  if (!existsSync(skillsDir)) return [];
-  return readdirSync(skillsDir)
-    .filter((n) => existsSync(join(skillsDir, n, ".claude-plugin")))
+// The skills/ folder of each copy of houston's own plugin in a skills folder,
+// as when newsroom is installed whole. Claude Code loads an entry there that
+// holds .claude-plugin/ as a plugin named by its manifest, not by the entry,
+// so the manifest's name tells houston's plugin from another one that ships
+// skills of the same names. A plugin's skills sit under skills/ unless its
+// manifest points elsewhere, which this doesn't follow. None when the folder
+// can't be read or houston ships in no plugin.
+function ownPluginSkillDirs(skillsDir: string): string[] {
+  const own = pluginName(resolve(SKILLS_DIR, ".."));
+  if (!own) return [];
+  let entries: string[];
+  try {
+    entries = readdirSync(skillsDir);
+  } catch {
+    return []; // absent, a file or unreadable: it holds no plugin
+  }
+  return entries
+    .filter((n) => pluginName(join(skillsDir, n)) === own)
     .map((n) => join(skillsDir, n, "skills"));
+}
+
+// The name in a folder's plugin manifest, or undefined when it has no readable one.
+function pluginName(dir: string): string | undefined {
+  try {
+    const manifest = readFileSync(join(dir, ".claude-plugin", "plugin.json"), "utf8");
+    return (JSON.parse(manifest) as { name?: string }).name;
+  } catch {
+    return undefined;
+  }
 }
 
 async function preflight(a: Args) {
@@ -825,25 +845,22 @@ async function preflight(a: Args) {
   // Commands go on without a failing tracker while another one works.
   for (const f of failed) add(f.name, failed.length < trackers.length ? "warn" : "fail", f.message);
 
-  // A skill counts as installed in the user's skills or in the clone's own
-  // .claude/skills, where a cloud session on this repo finds it: linked there
-  // on its own, as scripts/cloud-setup.sh does, or inside a plugin linked
-  // there, as newsroom is when installed whole.
+  // A skill counts as installed when it is linked on its own into the user's
+  // skills, as scripts/cloud-setup.sh does, or into the clone's own
+  // .claude/skills, where a cloud session on this repo finds it; or when it
+  // is in houston's own plugin linked into the user's skills.
   const root = forge.repoRoot();
-  const skillDirs = [
-    join(homedir(), ".claude", "skills"),
-    ...(root ? [join(root, ".claude", "skills")] : []),
-  ];
-  const searched = skillDirs.flatMap((d) => [d, ...pluginSkillDirs(d)]);
-  const missing = expectedSkills().filter(
-    (s) => !searched.some((d) => existsSync(join(d, s, "SKILL.md"))),
-  );
+  const userSkills = join(homedir(), ".claude", "skills");
+  const skillDirs = [userSkills, ...(root ? [join(root, ".claude", "skills")] : [])];
+  const searched = [...skillDirs, ...ownPluginSkillDirs(userSkills)];
+  const expected = expectedSkills();
+  const missing = expected.filter((s) => !searched.some((d) => existsSync(join(d, s, "SKILL.md"))));
   add(
     "skills",
     missing.length ? "fail" : "ok",
     missing.length
-      ? `missing in ${skillDirs.join(" and ")}, alone or in a plugin: ${missing.join(", ")}`
-      : `all ${expectedSkills().length} installed`,
+      ? `missing in ${skillDirs.join(" and ")}, and from houston's plugin in ${userSkills}: ${missing.join(", ")}`
+      : `all ${expected.length} installed`,
   );
 
   if (repo && root) {

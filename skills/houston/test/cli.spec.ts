@@ -1532,8 +1532,39 @@ describe("GitHub Issues tickets", () => {
     const path = clone();
     expect((await run(["preflight"], env, path)).out).toMatch(/^ok\s+skills\s/m);
 
-    rmSync(join(skills, "tdd"));
-    expect((await run(["preflight"], env, path)).out).toMatch(/^fail\s+skills\s.*: tdd$/m);
+    const gone = "houston"; // the one skill that exists as long as this test does
+    rmSync(join(skills, gone));
+    expect((await run(["preflight"], env, path)).out).toMatch(
+      new RegExp(`^fail\\s+skills\\s.*: ${gone}$`, "m"),
+    );
+  });
+
+  test("preflight doesn't count another plugin's skills of the same names", async () => {
+    const home = mkdtempSync(join(tmpdir(), "home-"));
+    const other = join(home, ".claude", "skills", "other");
+    mkdirSync(join(other, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(other, ".claude-plugin", "plugin.json"), '{ "name": "other" }');
+    symlinkSync(join(import.meta.dirname, "..", ".."), join(other, "skills"));
+    routes(current());
+    const preflight = await run(
+      ["preflight"],
+      { HOME: home, LINEAR_API_KEY: "", HOUSTON_GITHUB_REPOS: "" },
+      clone(),
+    );
+    expect(preflight.out).toMatch(/^fail\s+skills\s/m);
+  });
+
+  test("preflight fails on skills, rather than crashing, when the skills folder is a file", async () => {
+    const home = mkdtempSync(join(tmpdir(), "home-"));
+    mkdirSync(join(home, ".claude"));
+    writeFileSync(join(home, ".claude", "skills"), "");
+    routes(current());
+    const preflight = await run(
+      ["preflight"],
+      { HOME: home, LINEAR_API_KEY: "", HOUSTON_GITHUB_REPOS: "" },
+      clone(),
+    );
+    expect(preflight.out).toMatch(/^fail\s+skills\s/m);
   });
 
   test("start assigns the viewer, labels it in-progress and logs the session", async () => {
