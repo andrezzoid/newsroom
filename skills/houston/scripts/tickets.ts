@@ -229,25 +229,30 @@ export function closedBy(body: string, repo: string): string[] {
 // prose. Fenced blocks go first, line by line: a fence opens on three or more
 // backticks or tildes, indented at most three spaces, and closes on a line of
 // the same character at least as long, or else at the end of the body. Then
-// code spans: a run of backticks opens one and the next run of the same length
-// closes it; a run with no partner is plain text. Indented code blocks, fences
-// inside quotes or lists, and HTML <code> stay prose: Houston's bodies don't
-// use them, and pull request bodies rarely do.
+// code spans: a run of backticks, not escaped, opens one and the next run of the
+// same length in the same paragraph closes it, where a blank line or a fence
+// ends a paragraph; a run with no partner is plain text. Indented code blocks,
+// fences inside quotes or lists, and HTML <code> stay prose: Houston's bodies
+// don't use them, and pull request bodies rarely do.
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const FENCE_END = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+const CODE_SPAN = /(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*\n|\n\uFFFC)[\s\S])*?(?<!`)\1(?!`)/g;
+// What code leaves behind, Unicode's object replacement character: neither a
+// word character nor whitespace, so no closing line can run through it, as
+// "Fixes `x` #12" must not.
+const CODE = "\uFFFC";
 function prose(body: string): string {
   const kept: string[] = [];
   let fence: string | null = null;
   for (const line of body.split(/\r?\n/)) {
     if (fence === null) {
       fence = FENCE.exec(line)?.[1] ?? null;
-      kept.push(fence === null ? line : "");
+      kept.push(fence === null ? line : CODE);
       continue;
     }
     const end = FENCE_END.exec(line)?.[1];
     if (end && end[0] === fence[0] && end.length >= fence.length) fence = null;
-    kept.push("");
+    kept.push(CODE);
   }
-  return kept.join("\n").replace(CODE_SPAN, " ");
+  return kept.join("\n").replace(CODE_SPAN, CODE);
 }

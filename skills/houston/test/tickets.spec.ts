@@ -345,6 +345,20 @@ describe("closing lines", () => {
       "o/r#5",
     ]);
   });
+
+  test("a stray or escaped backtick does not hide a closing line", () => {
+    for (const body of [
+      "Press the ` key.\n\nCloses #5\n\nSee `x`.",
+      "Use \\` for quotes. Closes #5 and see `x`.",
+      "Press the ` key.\n```\ncode\n```\nCloses #5 and see `x`.",
+    ])
+      expect(closedBy(body, "o/r")).toEqual(["o/r#5"]);
+  });
+
+  test("a keyword and a reference with code between them are no closing line", () => {
+    for (const body of ["Fixes `parseDate` #12 notes", "Closes\n```\nx\n```\n#12"])
+      expect(closedBy(body, "o/r")).toEqual([]);
+  });
 });
 
 describe("Linear adapter", () => {
