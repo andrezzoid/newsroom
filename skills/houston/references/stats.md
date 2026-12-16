@@ -26,6 +26,6 @@ every open ticket has its line.
 ### 4. Ask
 
 Send it all in one message, ending with the question of which mistakes to fix.
-End the turn, so the routine's notification carries it. For each one the user
+End the turn, so the notification carries it. For each one the user
 picks, read `<this skill's folder>/../correct/SKILL.md` and follow it in
 the repo it happened in: it proposes the fix.

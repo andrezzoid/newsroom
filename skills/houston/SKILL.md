@@ -1,8 +1,7 @@
 ---
 name: houston
-description: "Take work from an idea to a merged pull request. With no request, work the inbox; with setup, make a repo ready; with anything else, find the flow it belongs to and run it. Usage: /houston [setup | <request>]"
+description: "Mission control, from an idea to a merged pull request. Use only when a prompt starts with /houston, whether the user typed it or another session sent it. With no request, work the inbox; with setup, make a repo ready; with anything else, find the flow it belongs to and run it."
 argument-hint: "[setup | <request>]"
-disable-model-invocation: true
 ---
 
 # Houston
@@ -15,16 +14,20 @@ This run launches, merges and asks. The sessions it launches write the code.
 
 ### 1. Launch
 
-`houston inbox --agent --json` lists what an agent can pick up, claimed work first. Start a session for each of the first three:
+`houston inbox --agent --json` lists what an agent can pick up, claimed work first. Go down it until three sessions are running. Each item gets one session, started with whatever your harness offers for it:
 
-- In the cloud, with the `create_session` tool: a session on `https://github.com/<repo>`, from the item's `repo`, titled `<ID> <title>`, with the prompt `/houston <ID>`, or `/houston <ID> --take-over` for a pull request whose session lost signal.
-- Locally, `houston mission next --launch --max 3` in the repo's clone starts a background session per ready ticket. Give the user the `/houston <ID> --take-over` line for each pull request that lost signal.
+- a top-level session the user can open and steer, where a subagent would hide the work inside yours;
+- on the item's `repo`, in a worktree or clone of its own from the default branch;
+- titled `<ID> <title>`;
+- with the prompt `/houston <ID>`, or `/houston <ID> --take-over` for a pull request whose session lost signal.
 
-Done when each of the three has a session, or a line saying why not.
+List the sessions your harness already has first. When an item's ID titles one, leave it alone while it works or waits on the user, and once it stopped, send it the prompt: it still holds the branch. When only someone else can start sessions, such as a project's coordinator, ask for them in the brief, right after its first line, with each one's repo, title and prompt word for word.
+
+Done when three sessions are running, or each item has a session, a request for one or a line saying why not.
 
 ### 2. Brief the user
 
-Write one message, then end the turn, so the routine's notification carries it. Its first line says whether anything needs the user. Then, in this order:
+Write one message, then end the turn, so the notification carries it. Its first line says whether anything needs the user. Then, in this order:
 
 1. The pull requests ready to merge, asking which to merge.
 2. Everything else in `houston inbox --human`, one line each with its link and the session behind it.
@@ -67,5 +70,5 @@ Run each step's skill. Call the Skill tool with it, or, for a skill only the use
 - **Debrief:** post it on the pull request with `houston pr report <PR> --body-file <report>`.
 - **A plan change the user agreed:** `houston mission revise <ID> --body-file <report>`, with a `Revised ·` title.
 - **Followups:** file each one beside the ticket, where triage picks it up: `houston mission followup --from <ID> --title <title> --body-file <file>`.
-- **Waiting on a pull request, locally:** the Monitor tool on `houston pr watch <PR>`.
+- **Waiting on a pull request, when your harness can't watch one itself:** a monitor on `houston pr watch <PR>`, which prints a line per change.
 - **Merge:** only `houston pr merge <PR>`. It runs the go/no-go poll first: a no-go exits 3 and names each blocker. After a go it merges and clears its ticket's labels.
