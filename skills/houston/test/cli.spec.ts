@@ -5,7 +5,6 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -272,7 +271,6 @@ function run(
       HOUSTON_GH: FAKE_GH,
       FAKE_GH_DIR: dir,
       HOUSTON_LINEAR_URL: linearUrl,
-      HOUSTON_CLAUDE: "/nonexistent/claude",
       LINEAR_API_KEY: "lin_api_test",
       HOUSTON_GITHUB_REPOS: "",
       CLAUDE_CODE_REMOTE: "",
@@ -1787,73 +1785,18 @@ describe("GitHub Issues tickets", () => {
     ]);
   });
 
-  test("next --launch starts a background session per ready ticket of this clone", async () => {
-    const claude = join(dir, "claude");
-    writeFileSync(
-      claude,
-      `#!/bin/sh\nprintf '%s\\n' "$@" > "${join(dir, "claude-args")}"\necho "started abc123"\n`,
-    );
-    chmodSync(claude, 0o755);
-    routes({
-      ...current(),
-      "GET repos/o/r/issues?state=open": [
-        githubIssue({ number: 12 }),
-        githubIssue({ number: 17, title: "Later", created_at: "2026-10-05T00:00:00Z" }),
-      ],
-      "GET repos/o/r/issues/17/sub_issues": [],
-    });
-    const r = await run(
-      ["mission", "next", "--launch", "--max", "1"],
-      { ...gh, HOUSTON_CLAUDE: claude },
-      clone(),
-    );
-    expect(r.err).toBe("");
-    expect(r.code).toBe(0);
-    expect(r.out).toBe("launched o/r#12: started abc123\n");
-    expect(readFileSync(join(dir, "claude-args"), "utf8").trim().split("\n")).toEqual([
-      "--bg",
-      "-n",
-      "o/r#12",
-      "-w",
-      "o-r-12",
-      "--permission-mode",
-      "auto",
-      "/houston o/r#12",
-    ]);
-  });
-
-  // A mistyped or renamed flag must stop the command before it acts: here
-  // --launch would start a session for o/r#12 if --dispatch were ignored.
-  test("next with a flag it does not take exits 64, names the flag and launches nothing", async () => {
-    const claude = join(dir, "claude");
-    writeFileSync(claude, `#!/bin/sh\ntouch "${join(dir, "launched")}"\necho "started abc123"\n`);
-    chmodSync(claude, 0o755);
-    routes({
-      ...current(),
-      "GET repos/o/r/issues?state=open": [githubIssue({ number: 12 })],
-    });
-    for (const args of [
-      ["mission", "next", "--dispatch", "yes"],
-      ["mission", "next", "--launch", "--dispatch", "yes"],
-    ]) {
-      const r = await run(args, { ...gh, HOUSTON_CLAUDE: claude }, clone());
+  // The agent launches, through its harness. A flag the command does not take
+  // must stop it, where a mistyped one would otherwise list the wrong tickets.
+  test("next starts no session: --launch, like any flag it does not take, exits 64", async () => {
+    for (const flag of ["--launch", "--dispatch"]) {
+      const r = await run(["mission", "next", flag], gh, clone());
       expect(r.code).toBe(64);
       expect(r.out).toBe("");
-      expect(r.err).toMatch(
-        /^Unknown option '--dispatch'\..*\nusage: houston mission next \[--repo o\/r \| --here\] \[--launch\] \[--max N\] \[--json\]\n$/,
+      expect(r.err).toContain(`Unknown option '${flag}'`);
+      expect(r.err).toContain(
+        "usage: houston mission next [--repo o/r | --here] [--max N] [--json]\n",
       );
-      expect(existsSync(join(dir, "launched"))).toBe(false);
     }
-  });
-
-  test("next --launch refuses in a cloud session, which launches with create_session", async () => {
-    const r = await run(
-      ["mission", "next", "--launch"],
-      { ...gh, CLAUDE_CODE_REMOTE: "true" },
-      clone(),
-    );
-    expect(r.code).toBe(64);
-    expect(r.err).toContain("create_session");
   });
 });
 
@@ -2209,7 +2152,6 @@ test("a flag the help gives no value takes none, and one it gives a value needs 
     ["inbox", "human"],
     ["inbox", "agent"],
     ["mission next", "here"],
-    ["mission next", "launch"],
     ["mission start", "take-over"],
     ["pr reply", "resolve"],
   ] as const) {

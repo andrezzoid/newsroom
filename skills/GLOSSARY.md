@@ -33,7 +33,7 @@ The order the orchestrator runs workflows in, from a request to its outcome: Sha
 _Avoid_: Pipeline, process
 
 **Mission**:
-A ticket as the `houston mission` commands act on it: launched, claimed, revised, handed back or followed up.
+A ticket as the `houston mission` commands act on it: listed, claimed, revised, handed back or followed up.
 _Avoid_: Job, task
 
 **Launch**:

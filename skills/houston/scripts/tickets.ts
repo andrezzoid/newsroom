@@ -97,7 +97,7 @@ const oldestFirst = (a: TicketComment, b: TicketComment) =>
 // The claim is the in-progress label. Each claim also logs a comment naming
 // the session, so anyone reading the ticket can find that session and steer
 // it. Two sessions that claim one ticket at the same moment can both win:
-// accepted, since one hourly routine does the launching.
+// accepted, since one loop does the launching.
 export function claimLog(session: string, replaces: string | null): string {
   return `Claimed by ${session}.${replaces ? ` Takes over from ${replaces}.` : ""}`;
 }

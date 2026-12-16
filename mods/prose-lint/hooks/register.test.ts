@@ -466,7 +466,7 @@ test('the lint before an edit gives Vale no --ext', async ($, on) => {
   expect(piped?.argv.some(arg => arg.startsWith('--ext'))).toBe(false)
 })
 
-test("a project config scoped to **/docs/*.md doesn't report an alert the edited line already had", async ($, on) => {
+test("a project config scoped to a docs folder doesn't report an alert the edited line already had", async ($, on) => {
   docsConfig(on, [alert(2, 'just')], [alert(2, 'just')])
 
   const ran = await docsEdit($, on, 'It just works now.')
@@ -474,7 +474,7 @@ test("a project config scoped to **/docs/*.md doesn't report an alert the edited
   expect(ran.context).toBeUndefined()
 })
 
-test("a project config scoped to **/docs/*.md doesn't count an alert the edited line already had as written", async ($, on) => {
+test("a project config scoped to a docs folder doesn't count an alert the edited line already had as written", async ($, on) => {
   const store = docsConfig(on, [alert(2, 'just')], [alert(2, 'just')])
 
   await docsEdit($, on, 'It just works now.')
@@ -483,7 +483,7 @@ test("a project config scoped to **/docs/*.md doesn't count an alert the edited 
   expect(stats?.rules?.['AiTells.Adverb']?.docs?.written ?? 0).toBe(0)
 })
 
-test('a project config scoped to **/docs/*.md reports the second instance an edit adds to a line, once', async ($, on) => {
+test('a project config scoped to a docs folder reports the second instance an edit adds to a line, once', async ($, on) => {
   docsConfig(on, [alert(2, 'just')], [alert(2, 'just'), alert(2, 'just')])
 
   const ran = await docsEdit($, on, 'It just works, just now.')

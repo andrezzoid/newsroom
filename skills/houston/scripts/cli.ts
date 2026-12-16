@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import * as forge from "./forge.ts";
 import { type BlockerCode, byAgent, fingerprint, mergeBlockers, type Status } from "./pr.ts";
-import { inCloud, run } from "./proc.ts";
+import { inCloud } from "./proc.ts";
 import {
   CLAIMED_LABEL,
   claimable,
@@ -50,7 +50,6 @@ const SKILLS_DIR = resolve(import.meta.dirname, "..", "..");
 // its session has most likely gone.
 const LOST_SIGNAL_MS = 3 * 3600_000;
 const LOST_SIGNAL = `${LOST_SIGNAL_MS / 3600_000}h`;
-const CLAUDE = process.env.HOUSTON_CLAUDE ?? "claude";
 // Where /run-skill-generator records how to run the app, for the built-in /run.
 const RUN_SKILLS = ".claude/skills";
 
@@ -355,18 +354,13 @@ function summary(t: Ticket) {
   };
 }
 
-// Ready tickets, best first. --launch starts one background session per
-// ready ticket of the clone it runs in, each in a worktree named after the
-// ticket; cloud sessions launch with the create_session tool instead.
+// Ready tickets, best first. Launching them is the agent's job, with whatever
+// its harness offers: a session this command started would miss the app the
+// user works in.
 async function missionNext(a: Args) {
-  const launch = a.flags.launch === true;
-  if (launch && runtime() === "cloud")
-    throw new Exit(
-      64,
-      "--launch starts background sessions on this machine; from a cloud session, start one per ticket with the create_session tool",
-    );
-  const repo = launch ? forge.currentRepo() : a.flags.here || a.flags.repo ? repoArg(a) : null;
-  if ((launch || a.flags.here || a.flags.repo) && !repo)
+  const scoped = a.flags.here || a.flags.repo;
+  const repo = scoped ? repoArg(a) : null;
+  if (scoped && !repo)
     throw new Exit(
       64,
       "cannot tell which repository: pass --repo owner/name or run inside a clone",
@@ -376,36 +370,12 @@ async function missionNext(a: Args) {
   const labelled = (await openTickets(repo)).filter((t) => t.labels.includes(READY_LABEL));
   const { skipped, ...next } = nextTickets(labelled, repo ? { repo } : {});
   const ready = next.ready.slice(0, max);
-  const launched = launch
-    ? ready.map((t) => {
-        const slug = t.id.toLowerCase().replace(/[^a-z0-9]/g, "-");
-        const r = run(CLAUDE, [
-          "--bg",
-          "-n",
-          t.id,
-          "-w",
-          slug,
-          "--permission-mode",
-          "auto",
-          `/houston ${t.id}`,
-        ]);
-        return { id: t.id, ok: r.code === 0, output: (r.code === 0 ? r.stdout : r.stderr).trim() };
-      })
-    : [];
-  print(a, { ready: ready.map(summary), skipped, ...(launch ? { launched } : {}) }, () => {
-    if (launch)
-      return (
-        launched
-          .map((d) =>
-            d.ok ? `launched ${d.id}: ${d.output}` : `could not launch ${d.id}: ${d.output}`,
-          )
-          .join("\n") || `no ticket is ready for ${repo}`
-      );
-    if (!ready.length)
-      return `no ticket is ready${repo ? ` for ${repo}` : ""} (${skipped.length} labelled but waiting)`;
-    return ready.map((t) => `${t.id}  ${t.repo}  ${t.title}`).join("\n");
-  });
-  return launched.every((d) => d.ok) ? 0 : 1;
+  print(a, { ready: ready.map(summary), skipped }, () =>
+    ready.length
+      ? ready.map((t) => `${t.id}  ${t.repo}  ${t.title}`).join("\n")
+      : `no ticket is ready${repo ? ` for ${repo}` : ""} (${skipped.length} labelled but waiting)`,
+  );
+  return 0;
 }
 
 function idArg(a: Args): string {
@@ -915,8 +885,8 @@ const COMMANDS: Record<string, Command> = {
     run: stats,
   },
   "mission next": {
-    usage: "mission next [--repo o/r | --here] [--launch] [--max N] [--json]",
-    about: `tickets labelled ${READY_LABEL} whose blockers are done, best first; --launch starts a background session for each, in this clone`,
+    usage: "mission next [--repo o/r | --here] [--max N] [--json]",
+    about: `tickets labelled ${READY_LABEL} whose blockers are done, best first`,
     run: missionNext,
   },
   "mission show": {
