@@ -1785,6 +1785,64 @@ describe("GitHub Issues tickets", () => {
     ]);
   });
 
+  // Review findings arrive on pull requests, often ones with no ticket.
+  describe("followup of a pull request", () => {
+    const pullRequest = {
+      ...githubIssue({ number: 40, labels: ["bug"] }),
+      pull_request: { url: "x" },
+    };
+    const followup = () =>
+      run(
+        [
+          "mission",
+          "followup",
+          "--from",
+          "o/r#40",
+          "--title",
+          "Rename it",
+          "--body",
+          "Found in review.",
+        ],
+        gh,
+      );
+
+    beforeEach(() => {
+      routes({
+        ...current(),
+        "GET repos/o/r/issues/40": pullRequest,
+        "POST repos/o/r/issues": { number: 32 },
+      });
+    });
+
+    test("files a new issue in the pull request's repository", async () => {
+      const r = await followup();
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("filed o/r#32, a follow-up of o/r#40");
+      expect(sent("POST", "repos/o/r/issues")).toHaveLength(1);
+    });
+
+    test("ends the follow-up's body with the line naming the pull request", async () => {
+      await followup();
+      expect(sent("POST", "repos/o/r/issues")[0]?.body).toMatch(/\n\nFollow-up of o\/r#40\.$/);
+    });
+
+    test("files the follow-up with no labels, whatever the pull request carries", async () => {
+      await followup();
+      expect(sent("POST", "repos/o/r/issues")).toEqual([
+        { title: "Rename it", body: "Found in review.\n\nFollow-up of o/r#40." },
+      ]);
+      expect(ghCalls().filter((c) => (c.args[1] ?? "").endsWith("/labels"))).toEqual([]);
+    });
+
+    test("start still refuses a pull request as a ticket", async () => {
+      const r = await run(["mission", "start", "o/r#40"], gh);
+      expect(r.code).not.toBe(0);
+      expect(r.err).toContain("o/r#40 is a pull request, not an issue");
+      expect(ghCalls().filter((c) => c.args.includes("POST"))).toEqual([]);
+    });
+  });
+
   // The agent launches, through its harness. A flag the command does not take
   // must stop it, where a mistyped one would otherwise list the wrong tickets.
   test("next starts no session: --launch, like any flag it does not take, exits 64", async () => {
