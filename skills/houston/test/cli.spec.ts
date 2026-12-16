@@ -7,6 +7,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -2189,10 +2190,24 @@ test("a wrong call prints its own command's usage line from the help", async () 
 });
 
 // skills/GLOSSARY.md names the term Followup and lists Follow-up under Avoid.
-test("the help spells Followup as the glossary does", async () => {
+test("the help describes mission followup as filing a followup", async () => {
   const help = (await run(["--help"])).out;
-  expect(help).toContain("file a followup beside the ticket, unlabelled, for triage");
-  expect(help.toLowerCase()).not.toContain("follow-up");
+  const line = help.split("\n").findIndex((l) => l.startsWith("  houston mission followup "));
+  expect(help.split("\n")[line + 1]?.trim()).toBe(
+    "file a followup beside the ticket, unlabelled, for triage",
+  );
+});
+
+test("neither the help nor the CLI's source spells Followup the avoided way", async () => {
+  const scripts = join(import.meta.dirname, "..", "scripts");
+  const sources = readdirSync(scripts, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts"))
+    .map((f) => join(scripts, f));
+  expect(sources).toContain(CLI);
+  const avoided = (text: string) => text.toLowerCase().includes("follow-up");
+  const files = [...sources, join(import.meta.dirname, "..", "bin", "houston")];
+  expect(files.filter((f) => avoided(readFileSync(f, "utf8")))).toEqual([]);
+  expect(avoided((await run(["--help"])).out)).toBe(false);
 });
 
 // A command named in one quoted word, as in "mission next", is one word of
