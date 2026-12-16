@@ -1316,7 +1316,7 @@ describe("Linear tickets", () => {
     expect(d.plan[1]?.text).toContain("drop the CSV export");
   });
 
-  test("followup files an unlabelled follow-up in the ticket's team, linked back to it", async () => {
+  test("followup files an unlabelled followup in the ticket's team, linked back to it", async () => {
     const r = await run([
       "mission",
       "followup",
@@ -1328,13 +1328,13 @@ describe("Linear tickets", () => {
       "No caller reads it.",
     ]);
     expect(r.err).toBe("");
-    expect(r.out).toContain("filed ENG-50, a follow-up of ENG-1");
+    expect(r.out).toContain("filed ENG-50, a followup of ENG-1");
     expect(ops("HoustonCreate")).toEqual([
       {
         input: {
           teamId: "team-1",
           title: "Drop the dead flag",
-          description: "No caller reads it.\n\nFollow-up of ENG-1.",
+          description: "No caller reads it.\n\nFollowup of ENG-1.",
         },
       },
     ]);
@@ -1763,7 +1763,7 @@ describe("GitHub Issues tickets", () => {
     );
   });
 
-  test("followup files the follow-up in the ticket's repository", async () => {
+  test("followup files the followup in the ticket's repository", async () => {
     routes({ ...current(), "POST repos/o/r/issues": { number: 31 } });
     const r = await run(
       [
@@ -1779,9 +1779,9 @@ describe("GitHub Issues tickets", () => {
       gh,
     );
     expect(r.err).toBe("");
-    expect(r.out).toContain("filed o/r#31, a follow-up of o/r#12");
+    expect(r.out).toContain("filed o/r#31, a followup of o/r#12");
     expect(sent("POST", "repos/o/r/issues")).toEqual([
-      { title: "Drop the dead flag", body: "No caller reads it.\n\nFollow-up of o/r#12." },
+      { title: "Drop the dead flag", body: "No caller reads it.\n\nFollowup of o/r#12." },
     ]);
   });
 
@@ -2186,6 +2186,13 @@ test("a wrong call prints its own command's usage line from the help", async () 
   expect((await run(["--help"])).out).toContain(
     "houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)",
   );
+});
+
+// skills/GLOSSARY.md names the term Followup and lists Follow-up under Avoid.
+test("the help spells Followup as the glossary does", async () => {
+  const help = (await run(["--help"])).out;
+  expect(help).toContain("file a followup beside the ticket, unlabelled, for triage");
+  expect(help.toLowerCase()).not.toContain("follow-up");
 });
 
 // A command named in one quoted word, as in "mission next", is one word of

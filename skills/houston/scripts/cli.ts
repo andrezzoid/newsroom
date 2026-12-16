@@ -462,7 +462,7 @@ async function missionRevise(a: Args) {
   return 0;
 }
 
-// A follow-up found while working a ticket: a new ticket beside it, with no
+// A followup found while working a ticket: a new ticket beside it, with no
 // labels, so the next triage picks it up.
 async function missionFollowup(a: Args) {
   const from = str(a.flags.from);
@@ -473,7 +473,7 @@ async function missionFollowup(a: Args) {
   const tracker = trackerFor(id);
   const { ticket } = await tracker.get(id);
   console.log(
-    `filed ${await tracker.create(ticket, title, `${body}\n\nFollow-up of ${id}.`)}, a follow-up of ${id}, for triage`,
+    `filed ${await tracker.create(ticket, title, `${body}\n\nFollowup of ${id}.`)}, a followup of ${id}, for triage`,
   );
   return 0;
 }
@@ -901,7 +901,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission followup": {
     usage: "mission followup --from <ID> [--repo o/r] --title T (--body TEXT | --body-file F)",
-    about: "file a follow-up beside the ticket, unlabelled, for triage",
+    about: "file a followup beside the ticket, unlabelled, for triage",
     run: missionFollowup,
   },
   "mission revise": {
