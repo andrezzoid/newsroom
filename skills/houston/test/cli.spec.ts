@@ -510,6 +510,7 @@ describe("pr merge", () => {
       }),
       "GET repos/o/r/issues/3": githubIssue({ number: 3, labels: ["ready-for-agent"] }),
       "GET repos/o/r/issues/3/comments": [],
+      "GET repos/o/r/pulls?state=open": [],
       "DELETE repos/o/r/issues/3/labels/ready-for-agent": [],
     });
     const r = await run(["pr", "merge", "7", "--repo", "o/r"]);

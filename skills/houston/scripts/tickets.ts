@@ -232,8 +232,9 @@ export function closedBy(body: string, repo: string): string[] {
 // code spans: a run of backticks, not escaped, opens one and the next run of the
 // same length in the same paragraph closes it, where a blank line or a fence
 // ends a paragraph; a run with no partner is plain text. Indented code blocks,
-// fences inside quotes or lists, and HTML <code> stay prose: Houston's bodies
-// don't use them, and pull request bodies rarely do.
+// fences inside quotes or lists, and HTML <code> stay prose, and a lone
+// backtick in a list item or heading can still pair with code a few lines on:
+// Houston's bodies don't do these, and pull request bodies rarely do.
 const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const FENCE_END = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const CODE_SPAN = /(?<![`\\])(`+)(?!`)(?:(?!\n[ \t]*\n|\n\uFFFC)[\s\S])*?(?<!`)\1(?!`)/g;
