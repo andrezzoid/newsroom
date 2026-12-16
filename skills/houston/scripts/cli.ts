@@ -899,7 +899,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission followup": {
     usage: "mission followup --from <ID> [--repo o/r] --title T (--body TEXT | --body-file F)",
-    about: "file a followup beside the ticket or pull request, unlabelled, for triage",
+    about: "file a follow-up beside the ticket or pull request, unlabelled, for triage",
     run: missionFollowup,
   },
   "mission revise": {
