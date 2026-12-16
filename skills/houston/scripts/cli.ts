@@ -462,7 +462,7 @@ async function missionRevise(a: Args) {
   return 0;
 }
 
-// A follow-up found while working a ticket or reviewing a pull request: a new
+// A followup found while working a ticket or reviewing a pull request: a new
 // ticket beside it, with no labels, so the next triage picks it up.
 async function missionFollowup(a: Args) {
   const from = str(a.flags.from);
@@ -899,7 +899,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission followup": {
     usage: "mission followup --from <ID> [--repo o/r] --title T (--body TEXT | --body-file F)",
-    about: "file a follow-up beside the ticket or pull request, unlabelled, for triage",
+    about: "file a followup beside the ticket or pull request, unlabelled, for triage",
     run: missionFollowup,
   },
   "mission revise": {

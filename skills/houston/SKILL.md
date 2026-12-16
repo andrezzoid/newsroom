@@ -69,6 +69,6 @@ Run each step's skill. Call the Skill tool with it, or, for a skill only the use
 - **Hand-back:** post the report with `houston mission hold <ID> --body-file <report>` before the pull request opens, and `houston pr report <PR> --body-file <report>` after. A hand-back on a pull request turns it into a draft: once the user answers and the work goes on, mark it ready again with `gh pr ready <PR>`, or it can't merge.
 - **Debrief:** post it on the pull request with `houston pr report <PR> --body-file <report>`.
 - **A plan change the user agreed:** `houston mission revise <ID> --body-file <report>`, with a `Revised ·` title.
-- **Followups:** file each one beside the ticket, where triage picks it up: `houston mission followup --from <ID> --title <title> --body-file <file>`.
+- **Followups:** file each one beside the ticket or pull request, where triage picks it up: `houston mission followup --from <ID> --title <title> --body-file <file>`.
 - **Waiting on a pull request, when your harness can't watch one itself:** a monitor on `houston pr watch <PR>`, which prints a line per change.
 - **Merge:** only `houston pr merge <PR>`. It runs the go/no-go poll first: a no-go exits 3 and names each blocker. After a go it merges and clears its ticket's labels.

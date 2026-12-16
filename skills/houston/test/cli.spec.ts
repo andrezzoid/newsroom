@@ -1822,12 +1822,12 @@ describe("GitHub Issues tickets", () => {
       expect(sent("POST", "repos/o/r/issues")).toHaveLength(1);
     });
 
-    test("ends the follow-up's body with the line naming the pull request", async () => {
+    test("ends the followup's body with the line naming the pull request", async () => {
       await followup();
       expect(sent("POST", "repos/o/r/issues")[0]?.body).toMatch(/\n\nFollow-up of o\/r#40\.$/);
     });
 
-    test("files the follow-up with no labels, whatever the pull request carries", async () => {
+    test("files the followup with no labels, whatever the pull request carries", async () => {
       await followup();
       expect(sent("POST", "repos/o/r/issues")).toEqual([
         { title: "Rename it", body: "Found in review.\n\nFollow-up of o/r#40." },
