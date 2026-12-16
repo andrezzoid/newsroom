@@ -500,6 +500,25 @@ describe("pr merge", () => {
     expect(linearCalls).toEqual([]);
   });
 
+  test("leaves alone an issue the body names only in inline code", async () => {
+    linearIssues = [
+      linearIssue({ identifier: "ENG-1", labels: ["ready-for-agent", "in-progress"] }),
+    ];
+    routes({
+      "GET repos/o/r/pulls/7": pull(7, {
+        body: "Does it.\n\nCloses ENG-1\n\nHouston reads `Closes #3` as an example.",
+      }),
+      "GET repos/o/r/issues/3": githubIssue({ number: 3, labels: ["ready-for-agent"] }),
+      "GET repos/o/r/issues/3/comments": [],
+      "DELETE repos/o/r/issues/3/labels/ready-for-agent": [],
+    });
+    const r = await run(["pr", "merge", "7", "--repo", "o/r"]);
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(ghCalls().filter((c) => c.args.some((a) => a.includes("issues/3")))).toEqual([]);
+    expect(ops("HoustonRemoveLabel")).toHaveLength(2);
+  });
+
   test("an id its tracker does not know is noted, not checked, and the merge goes on", async () => {
     routes({
       "GET repos/o/r/pulls/7": pull(7, {
@@ -949,6 +968,18 @@ describe(PR_OPEN, () => {
     );
     expect(r.err).toBe("");
     expect(opened().map((p) => p.body)).toEqual(["Does it.\n\nCloses #12"]);
+  });
+
+  test("with a GitHub --ticket the body quotes only in inline code, still ends the body with Closes #12", async () => {
+    routes({ ...current(), ...issue("o/r") });
+    const body = "Does it.\n\nHouston adds `Closes #12` itself.";
+    const r = await run(
+      ["pr", "open", "--ticket", "#12", "--title", "Do it", "--body-file", bodyFile(body)],
+      {},
+      branch(),
+    );
+    expect(r.err).toBe("");
+    expect(opened().map((p) => p.body)).toEqual([`${body}\n\nCloses #12`]);
   });
 
   test("refuses a GitHub --ticket from another repository before it pushes or opens anything", async () => {

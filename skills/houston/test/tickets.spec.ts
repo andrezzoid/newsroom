@@ -326,6 +326,27 @@ describe("ticket ids", () => {
   });
 });
 
+describe("closing lines", () => {
+  // GitHub links an issue only from prose, so a closing keyword quoted as code
+  // closes nothing, as #40's body showed.
+  test("a closing keyword in inline code closes nothing", () => {
+    expect(closedBy("Houston adds `Closes #3` to the body.", "o/r")).toEqual([]);
+  });
+
+  test("a closing keyword in a fenced code block closes nothing", () => {
+    expect(closedBy("Did it.\n\n```md\nCloses #3\n```\n", "o/r")).toEqual([]);
+    expect(closedBy("Did it.\n\n~~~\nFixes: #12\n~~~\n", "o/r")).toEqual([]);
+    // Bodies saved from GitHub's web editor end their lines with CRLF.
+    expect(closedBy("Did it.\r\n\r\n~~~\r\nFixes: #12\r\n~~~\r\n", "o/r")).toEqual([]);
+  });
+
+  test("a closing line in prose still closes its ticket beside a keyword in inline code", () => {
+    expect(closedBy("Closes #5\n\nHouston reads `Fixes: #12` as an example.", "o/r")).toEqual([
+      "o/r#5",
+    ]);
+  });
+});
+
 describe("Linear adapter", () => {
   for (const [description, expected] of [
     ["Repo: andrezzoid/app", "andrezzoid/app"],

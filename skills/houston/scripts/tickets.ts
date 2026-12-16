@@ -218,9 +218,36 @@ const CLOSING = new RegExp(
 );
 export function closedBy(body: string, repo: string): string[] {
   const out = new Set<string>();
-  for (const { groups } of body.matchAll(CLOSING)) {
+  for (const { groups } of prose(body).matchAll(CLOSING)) {
     if (groups?.github) out.add(githubId(groups.github, repo));
     else if (groups?.linear) out.add(groups.linear.toUpperCase());
   }
   return [...out];
+}
+
+// A body with its code blanked out, since GitHub reads closing keywords only in
+// prose. Fenced blocks go first, line by line: a fence opens on three or more
+// backticks or tildes, indented at most three spaces, and closes on a line of
+// the same character at least as long, or else at the end of the body. Then
+// code spans: a run of backticks opens one and the next run of the same length
+// closes it; a run with no partner is plain text. Indented code blocks, fences
+// inside quotes or lists, and HTML <code> stay prose: Houston's bodies don't
+// use them, and pull request bodies rarely do.
+const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_END = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
+function prose(body: string): string {
+  const kept: string[] = [];
+  let fence: string | null = null;
+  for (const line of body.split(/\r?\n/)) {
+    if (fence === null) {
+      fence = FENCE.exec(line)?.[1] ?? null;
+      kept.push(fence === null ? line : "");
+      continue;
+    }
+    const end = FENCE_END.exec(line)?.[1];
+    if (end && end[0] === fence[0] && end.length >= fence.length) fence = null;
+    kept.push("");
+  }
+  return kept.join("\n").replace(CODE_SPAN, " ");
 }
