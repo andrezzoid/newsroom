@@ -109,11 +109,10 @@ export function toTicket(
 function toRef(id: string, issue: GhIssue): TicketRef {
   if (issue.state === "open") return { id, title: issue.title, state: "open", stateName: "open" };
   const reason = issue.state_reason ?? "completed";
-  if (reason === "completed") return { id, title: issue.title, state: "done", stateName: "closed" };
   return {
     id,
     title: issue.title,
-    state: "canceled",
+    state: reason === "completed" ? "done" : "canceled",
     stateName: `closed as ${reason.replaceAll("_", " ")}`,
   };
 }

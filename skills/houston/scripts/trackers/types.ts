@@ -40,8 +40,9 @@ export type TicketRef = {
   id: string;
   title: string;
   state: "open" | "done" | "canceled";
-  // How the tracker words the state, for the user: "closed as not planned" on
-  // GitHub, the workflow state's name, such as "Canceled", on Linear.
+  // How the tracker words the state, which the CLI shows once the blocker
+  // closed: "closed as not planned" on GitHub, the workflow state's name,
+  // such as "Canceled", on Linear.
   stateName: string;
 };
 

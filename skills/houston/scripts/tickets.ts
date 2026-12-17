@@ -46,7 +46,8 @@ export function claimable(t: Ticket): Readiness {
   if (t.state === "done" || t.state === "canceled")
     return { ready: false, reason: `state is ${t.stateName}` };
   const blocking = t.blockers.filter((b) => b.state !== "done");
-  if (blocking.length > 0) return { ready: false, reason: `blocked by ${nameBlockers(blocking)}` };
+  if (blocking.length > 0)
+    return { ready: false, reason: `blocked by ${blocking.map(nameBlocker).join(", ")}` };
   // A parent with open children is a spec, so building it would build every
   // child at once (Matt Pocock's to-spec hazard).
   if (t.openChildren > 0)
@@ -69,15 +70,10 @@ export function undelivered(t: Pick<Ticket, "blockers">): TicketRef[] {
   return t.blockers.filter((b) => b.state === "canceled");
 }
 
-// Blockers as the CLI names them: the id, then the state once it closed, as
-// "o/r#12 (closed as not planned)" or "ENG-3 (done)".
-export function nameBlockers(blockers: TicketRef[]): string {
-  return blockers
-    .map((b) =>
-      b.state === "open" ? b.id : `${b.id} (${b.state === "done" ? "done" : b.stateName})`,
-    )
-    .join(", ");
-}
+// A blocker as the CLI names it: the id, then how it closed, as
+// "o/r#12 (closed as not planned)" or "ENG-3 (Done)".
+export const nameBlocker = (b: TicketRef) =>
+  b.state === "open" ? b.id : `${b.id} (${b.stateName})`;
 
 // Whether `mission next` offers the ticket: claimable, and nobody holds it.
 export function readiness(t: Ticket, opts: { repo?: string } = {}): Readiness {

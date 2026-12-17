@@ -18,7 +18,7 @@ import {
   claimant,
   claimLog,
   closedBy,
-  nameBlockers,
+  nameBlocker,
   plan,
   HOUSTON_LABELS,
   HUMAN_LABEL,
@@ -352,7 +352,7 @@ function summary(t: Ticket) {
     branchName: t.branchName,
     closes: t.closes,
     labels: t.labels,
-    blockers: t.blockers.map((b) => nameBlockers([b])),
+    blockers: t.blockers.map(nameBlocker),
   };
 }
 
@@ -569,7 +569,10 @@ async function sortTicket(t: Ticket): Promise<Sorted> {
     if (gone.length)
       return {
         human: [
-          inboxItem(t, `blocked by ${nameBlockers(gone)}: close this ticket or drop the blocker`),
+          inboxItem(
+            t,
+            `blocked by ${gone.map(nameBlocker).join(", ")}: close this ticket or drop the blocker`,
+          ),
         ],
         agent: [],
       };

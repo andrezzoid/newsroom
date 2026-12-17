@@ -205,7 +205,6 @@ export type WithHistory = LinearIssue & {
   history: { nodes: { createdAt: string; addedLabelIds: string[] | null }[] };
 };
 
-const DONE = ["completed", "canceled"];
 const STATE: Record<string, TicketState> = {
   triage: "queued",
   backlog: "queued",
@@ -237,8 +236,8 @@ export function repoOf(
   return null;
 }
 
-// A blocking issue is done in a completed state and canceled in a canceled
-// one, which is where Linear also moves a duplicate.
+// A related issue, such as a blocker or a child, is done in a completed state
+// and canceled in a canceled one, which is where Linear also moves a duplicate.
 function toRef(i: Ref): TicketRef {
   const state = STATE[i.state.type];
   return {
@@ -270,7 +269,7 @@ export function toTicket(i: LinearIssue): Ticket {
     blockers: i.inverseRelations.nodes
       .filter((r) => r.type === "blocks")
       .map((r) => toRef(r.issue)),
-    openChildren: i.children.nodes.filter((c) => !DONE.includes(c.state.type)).length,
+    openChildren: i.children.nodes.filter((c) => toRef(c).state === "open").length,
     prs: i.attachments.nodes.map((a) => a.url).filter((u) => parsePrUrl(u) !== null),
     closes: `Closes ${i.identifier}`,
     assignees: i.assignee ? [{ name: i.assignee.name, me: i.assignee.isMe === true }] : [],
