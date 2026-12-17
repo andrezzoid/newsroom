@@ -57,7 +57,7 @@ A `.vale.ini` in the edited file's folder or a folder above it.
 _Avoid_: Team config, local config
 
 **User config**:
-The user's global Vale config, `~/.config/vale/.vale.ini`.
+The user's global `.vale.ini`. `vale ls-dirs` prints its path: by default `~/Library/Application Support/vale/.vale.ini` on macOS and `~/.config/vale/.vale.ini` on Linux.
 
 ### What Claude and the user see
 

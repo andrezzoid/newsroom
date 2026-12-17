@@ -35,7 +35,7 @@ claude plugin install prose-lint@newsroom
 The plugin uses the first config it finds:
 
 1. A `.vale.ini` in the edited file's folder or a folder above it: the project's own rules.
-2. Your global `~/.config/vale/.vale.ini`.
+2. Your global `.vale.ini`. `vale ls-dirs` prints its path: by default `~/Library/Application Support/vale/.vale.ini` on macOS and `~/.config/vale/.vale.ini` on Linux.
 3. The bundled rules in `vale/.vale.ini`: the `Newsroom` style in `vale/styles/Newsroom`, which this repo keeps, so the plugin downloads nothing. Each rule targets one sign in Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) or one line of its author's writing rules, and each alert's message names it before the fix.
 
 <!-- The table quotes what each rule flags, so Vale skips it. -->
