@@ -180,6 +180,88 @@ test("a project's .vale.ini wins, and the row names it", async ($, on) => {
   expect(ran.context?.[0]).toContain('(/repo/.vale.ini)')
 })
 
+// A machine whose configs each turn on one rule, with a Vale that searches
+// for them as Vale 3 does: --config names the one config to run; otherwise
+// the nearest project config runs with the user's config merged into it,
+// unless --no-global leaves the user's out. With neither, Vale finds no
+// config. Each run's argv lands in `runs`.
+const configs = (on: On, has: { project: boolean; user: boolean }, runs: (readonly string[])[] = []) => {
+  const rule = (Check: string) => ({ ...alert(2, 'just'), Check, Message: `Raised by ${Check}.` })
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', (_, e) => (has.project && e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('process.run', (_, e) => {
+    runs.push(e.argv)
+    if (isBundled(e.argv)) return vale([rule('Newsroom.Adverbs')])
+    const found = [
+      ...(has.project ? [rule('Team.Adverbs')] : []),
+      ...(has.user && !e.argv.includes('--no-global') ? [rule('Mine.Adverbs')] : []),
+    ]
+    return found.length === 0 ? noConfig : vale(found)
+  })
+  return runs
+}
+
+const writeNotes = ($: Engine, on: On) => {
+  on('tool.call', { tool: 'Write' }, created('/repo/notes.md'))
+  return $.tool.call({ tool: 'Write', file_path: '/repo/notes.md', content: '...' })
+}
+
+test("a Write in a project with its own config runs Vale with --no-global, so the user's own rules stay out", async ($, on) => {
+  const runs = configs(on, { project: true, user: true })
+
+  const ran = await writeNotes($, on)
+
+  expect(runs.length).toBeGreaterThan(0)
+  expect(runs.every(argv => argv.includes('--no-global'))).toBe(true)
+  expect(ran.context?.[0]).toContain('Team.Adverbs')
+  expect(ran.context?.[0]).not.toContain('Mine.Adverbs')
+})
+
+test('an Edit in a project with its own config lints the text from before it with --no-global too', async ($, on) => {
+  const runs = configs(on, { project: true, user: true })
+  on('tool.call', { tool: 'Edit' }, () => ({ result: editRecord }))
+
+  await $.tool.call(edit)
+
+  const piped = runs.filter(isPiped)
+  expect(piped).toHaveLength(1)
+  expect(piped[0]).toContain('--no-global')
+})
+
+test('/prose-lint on a file in a project with its own config runs Vale with --no-global', async ($, on) => {
+  const runs = configs(on, { project: true, user: true })
+  on('session.cwd', () => ({ value: '/repo' }))
+
+  const ran = await $.command.run({
+    command: 'prose-lint',
+    args: 'README.md',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 100 },
+  })
+
+  expect(runs.length).toBeGreaterThan(0)
+  expect(runs.every(argv => argv.includes('--no-global'))).toBe(true)
+  expect(ran.text).toContain('/repo/.vale.ini')
+})
+
+test("a Write in a folder with no project config gets the user config's alerts", async ($, on) => {
+  configs(on, { project: false, user: true })
+
+  const ran = await writeNotes($, on)
+
+  expect(ran.context?.[0]).toContain('Raised by Mine.Adverbs.')
+  expect(ran.context?.[0]).toContain('your global .vale.ini')
+})
+
+test('a Write in a folder with neither a project nor a user config gets the bundled rules', async ($, on) => {
+  configs(on, { project: false, user: false })
+
+  const ran = await writeNotes($, on)
+
+  expect(ran.context?.[0]).toContain('Raised by Newsroom.Adverbs.')
+  expect(ran.context?.[0]).toContain('bundled rules')
+})
+
 test("a project's broken config fails loudly instead of falling back to the bundled rules", async ($, on) => {
   const runs: string[] = []
   on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))

@@ -26,8 +26,9 @@ type ValeAlert = {
 
 // What lint() found: the alerts per file, and the config that produced them
 // as people read it ("bundled rules", or a .vale.ini path with ~ for home).
-// configArgs are the arguments that picked the config: none when Vale found
-// the project's or the user's own, else --config with the bundled one.
+// configArgs are the arguments that picked the config: --no-global when Vale
+// found the project's, none when it found the user's own, else --config with
+// the bundled one.
 type Linted = { configLabel: string; configArgs: string[]; byFile: Record<string, ValeAlert[]> }
 
 // Caps the alerts /prose-lint prints, so a folder of old prose stays readable.
@@ -315,12 +316,15 @@ const withAlerts = async <R extends { context?: readonly string[] }>(
 }
 
 // Every alert Vale reports for the paths (files or folders), keyed by file;
-// Vale omits files without alerts. Vale itself picks the config, from `dir`:
-// a .vale.ini there or in a folder above, else the user's global one, the
-// same search a team's own `vale` runs make. Only when it finds neither do
-// the bundled rules run. A project config wins because it states the team's
-// goals for the prose in their repo, and their git hook or CI can run the same
-// file over what this mod never sees, such as files Claude writes through Bash.
+// Vale omits files without alerts. Vale itself picks the config, from `dir`,
+// in up to three runs, each made only when the one before found none: the
+// project config (a .vale.ini there or in a folder above) alone, then the
+// user config, then the bundled rules. A project config wins because it states
+// the team's goals for the prose in their repo, and their git hook or CI can
+// run the same file over what this mod never sees, such as files Claude writes
+// through Bash. It runs with --no-global because Vale otherwise merges the
+// user config into it, and the user's own rules would raise alerts in the
+// team's repo under the project config's name.
 // Never throws: a failure (Vale missing, a project config with unsynced
 // styles) shows a toast and returns undefined, so a lint problem never fails
 // Claude's edit.
@@ -331,10 +335,12 @@ const lint = async ($: EngineInterface, paths: string[], dir: string): Promise<L
   // Vale would find the bundled config above the plugin's own files and label
   // it as a project's.
   const isOwnFile = dir === root || dir.startsWith(`${root}/`)
-  if (!isOwnFile) {
-    const run = await vale($, ['--output', 'JSON', ...paths], dir)
+  // With --no-global, Vale finds no config in a folder without a project
+  // config, so the plain search after it can only find the user config.
+  for (const configArgs of isOwnFile ? [] : [['--no-global'], []]) {
+    const run = await vale($, [...configArgs, '--output', 'JSON', ...paths], dir)
     if (!run) return undefined
-    if (!isNoConfig(run)) return parse($, run, await labelFor($, dir), [])
+    if (!isNoConfig(run)) return parse($, run, await labelFor($, dir), configArgs)
   }
 
   const run = await vale($, ['--config', bundled, '--output', 'JSON', ...paths], dir)
