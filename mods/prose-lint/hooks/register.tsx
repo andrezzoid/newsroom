@@ -335,15 +335,27 @@ const lint = async ($: EngineInterface, paths: string[], dir: string): Promise<L
   // Vale would find the bundled config above the plugin's own files and label
   // it as a project's.
   const isOwnFile = dir === root || dir.startsWith(`${root}/`)
-  if (!isOwnFile) {
-    const project = await projectConfig($, dir)
-    // The hint is what to check when the config fails. --no-global also
-    // leaves out the user's styles folder, so a project config with no
-    // StylesPath of its own finds none of its styles.
-    const label = project ? await shorten($, project) : USER
-    const [configArgs, hint] = project
-      ? [['--no-global'], ` (${label} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`]
-      : [[], ` (${label}: does it need \`vale sync\`?)`]
+  const project = isOwnFile ? undefined : await projectConfig($, dir)
+  // Each search runs only when the one before found no config. projectConfig
+  // only guesses at Vale's search, so a project config that this Vale doesn't
+  // read, or doesn't reach from `dir`, leaves Vale's own search to run. Each
+  // hint is what to check when the config fails: --no-global also leaves out
+  // the user's styles folder, so a project config with no StylesPath of its
+  // own finds none of its styles.
+  const projectLabel = project && (await shorten($, project))
+  const searches = [
+    ...(projectLabel
+      ? [
+          {
+            configArgs: ['--no-global'],
+            label: projectLabel,
+            hint: ` (${projectLabel} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`,
+          },
+        ]
+      : []),
+    { configArgs: [], label: USER, hint: ` (${USER}: does it need \`vale sync\`?)` },
+  ]
+  for (const { configArgs, label, hint } of isOwnFile ? [] : searches) {
     const run = await vale($, [...configArgs, '--output', 'JSON', ...paths], dir)
     if (!run) return undefined
     if (!isNoConfig(run)) return parse($, run, label, configArgs, hint)
@@ -426,13 +438,18 @@ const parse = (
   }
 }
 
-// The project config Vale reads from `dir`: in the nearest folder, from
-// `dir` up, that holds one, the first of the names Vale 3 looks for, in
-// Vale's order. Undefined when no folder holds one. A folder with one of
-// those names, such as a .vale folder of styles, doesn't count: Vale skips it
-// too. Vale 3.24 doesn't read .config/vale.ini yet; Vale 3.31 does.
+// The project config Vale reads from `dir`, as best the mod can tell: in the
+// nearest folder, from `dir` up, that holds one, the first of the names Vale 3
+// looks for, in Vale's order. Undefined when no folder holds one. A folder
+// with one of those names, such as a .vale folder of styles, doesn't count:
+// Vale skips it too. The search stops at the home folder, because a config
+// there is the user's own, from before Vale 3 kept it in its own folder.
+// Vale 3.24 doesn't read .config/vale.ini yet; Vale 3.31 does.
 const projectConfig = async ($: EngineInterface, dir: string): Promise<string | undefined> => {
+  // Without HOME, the search runs up to the root.
+  const home = await $.env.get('HOME').catch(() => undefined)
   for (let folder = dir; ; folder = dirname(folder)) {
+    if (folder === home) return undefined
     for (const name of CONFIG_NAMES) {
       const path = `${folder}/${name}`.replace(/^\/\//, '/')
       if ((await $.fs.stat(path).catch(() => undefined))?.kind === 'file') return path

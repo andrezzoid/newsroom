@@ -299,6 +299,40 @@ test("a folder with no project config lints with the user's styles folder, even 
   expect(ran.context?.[0]).toContain('Raised by Mine.Adverbs.')
 })
 
+test('a .vale.ini in the home folder is a user config, which keeps the user\'s styles folder', async ($, on) => {
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', (_, e) => (e.path === '/home/someone/.vale.ini' ? file : { deny: 'ENOENT' }))
+  // Vale reads ~/.vale.ini under --no-global too, but without the styles
+  // folder its styles sit in.
+  on('process.run', (_, e) =>
+    e.argv.includes('--no-global')
+      ? failure("Style 'Mine' isn't on the StylesPath ().", 'E201')
+      : vale([{ ...alert(2, 'just'), Check: 'Mine.Adverbs', Message: 'Raised by Mine.Adverbs.' }]),
+  )
+  on('tool.call', { tool: 'Write' }, created('/home/someone/notes/a.md'))
+
+  const ran = await $.tool.call({ tool: 'Write', file_path: '/home/someone/notes/a.md', content: '...' })
+
+  expect(ran.context?.[0]).toContain('Raised by Mine.Adverbs.')
+})
+
+test("a project config this Vale doesn't read, such as .config/vale.ini before Vale 3.31, leaves Vale's own search to run", async ($, on) => {
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', (_, e) => (e.path === '/repo/.config/vale.ini' ? file : { deny: 'ENOENT' }))
+  on('process.run', (_, e) =>
+    isBundled(e.argv)
+      ? vale([{ ...alert(2, 'just'), Check: 'Newsroom.Adverbs', Message: 'Raised by Newsroom.Adverbs.' }])
+      : e.argv.includes('--no-global')
+        ? noConfig
+        : vale([{ ...alert(2, 'just'), Check: 'Mine.Adverbs', Message: 'Raised by Mine.Adverbs.' }]),
+  )
+
+  const ran = await writeNotes($, on)
+
+  expect(ran.context?.[0]).toContain('Raised by Mine.Adverbs.')
+  expect(ran.context?.[0]).toContain('(your global .vale.ini)')
+})
+
 test("a Write in a folder with no project config gets the user config's alerts", async ($, on) => {
   configs(on, { project: false, user: true })
 
