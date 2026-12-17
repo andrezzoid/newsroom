@@ -35,15 +35,6 @@ for (const name of spawnSync("git", ["rev-parse", "--local-env-vars"], { encodin
   delete process.env[name];
 }
 
-// This clone's own index, which the GIT_INDEX_FILE test below copies. Found
-// before the lines that follow, under the developer's git config, whose
-// safe.directory may be what lets git open a clone another user owns.
-const cloneIndex = spawnSync(
-  "git",
-  ["rev-parse", "--path-format=absolute", "--git-path", "index"],
-  { cwd: import.meta.dirname, encoding: "utf8" },
-).stdout.trim();
-
 // The developer's global or system git config may sign every commit, through
 // 1Password say, and then each throwaway commit these tests make would ask the
 // signer, stalling the gates while it is locked. So git, here and in every CLI
@@ -1094,10 +1085,18 @@ describe(PR_OPEN, () => {
 // clone's own, so a regression can't push or switch branches in the real one.
 // It sits outside that suite, or the child would start it again, and so on.
 test("the pull request tests pass under a git hook's GIT_INDEX_FILE, and leave that index as it was", () => {
+  // Git opens a clone another user owns only where safe.directory allows it,
+  // and these tests read no global config that could: allow it here, for this
+  // one read of the clone whose code is already running.
+  const real = spawnSync(
+    "git",
+    ["-c", "safe.directory=*", "rev-parse", "--path-format=absolute", "--git-path", "index"],
+    { cwd: import.meta.dirname, encoding: "utf8" },
+  ).stdout.trim();
   const caller = mkdtempSync(join(tmpdir(), "houston-caller-"));
   spawnSync("git", ["init", "-q", caller]);
   const index = join(caller, "index");
-  copyFileSync(cloneIndex, index);
+  copyFileSync(real, index);
   const before = readFileSync(index);
   // NODE_TEST_CONTEXT would make the child report to this run instead of its stdout.
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;

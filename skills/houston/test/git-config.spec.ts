@@ -3,8 +3,9 @@
 // that config signs commits, through 1Password say, each throwaway commit
 // would ask the signer, and stall or fail the pre-commit gates while it is
 // locked. This runs every other houston spec in a child test run twice, at
-// once: under a home whose global config signs every commit through a signer
-// that records its call and fails, and under a home with no global config.
+// once: under a home whose global config signs every commit over ssh, as
+// 1Password does, through a signer that records its call and fails, and under
+// a home with no global config.
 
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
@@ -50,8 +51,8 @@ describe("the houston tests ignore the developer's git config", () => {
     writeFileSync(
       join(signing, ".gitconfig"),
       `[user]\n\tname = Dev\n\temail = dev@example.com\n` +
-        `[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n` +
-        `[gpg]\n\tprogram = ${signer}\n`,
+        `\tsigningkey = key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHoustonTestKey\n` +
+        `[commit]\n\tgpgsign = true\n[gpg]\n\tformat = ssh\n[gpg "ssh"]\n\tprogram = ${signer}\n`,
     );
     const none = mkdtempSync(join(tmpdir(), "houston-bare-home-"));
     [underSigning, underNone] = await Promise.all([suite(signing), suite(none)]);
