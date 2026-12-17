@@ -41,5 +41,6 @@
   ],
   "env": {
     "builtin": true
-  }
+  },
+  "ignorePatterns": ["**/.claude-plugin/types/**"]
 }

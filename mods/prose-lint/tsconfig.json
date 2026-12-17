@@ -1,3 +1,11 @@
 {
-  "extends": "./.claude-plugin/types/tsconfig.json"
+  "extends": "./.claude-plugin/types/tsconfig.json",
+  "compilerOptions": {
+    // Leaves out claude-code-mcp, which the extended file also names. Claude
+    // Code writes the tools of the author's connected MCP servers there, so git
+    // must not keep it, and a fresh clone doesn't have it.
+    "types": ["claude-code", "claude-code-tools"],
+    // On, this would skip the mod's own types/index.d.ts too.
+    "skipLibCheck": false,
+  },
 }

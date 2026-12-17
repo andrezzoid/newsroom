@@ -2,7 +2,10 @@
 # Every gate: Houston runs this before a merge, and .githooks/pre-commit
 # before each commit. Needs the claude CLI, Vale 3.24 or later, jq, and Node
 # 22.18 or later.
-cd "$(dirname "$0")/.." || exit 2
+#
+# -P, because through a symlink tsc loads the mod's types under both paths and
+# reports every name in them as a duplicate.
+cd -P "$(dirname "$0")/.." || exit 2
 
 # Inside a Claude Code session, the session's own variables turn hooks modules
 # off for every claude it starts, so the plugin test refuses to run and no
@@ -26,8 +29,8 @@ claude plugin validate . &&
 # installed from this exact lockfile, as in a fresh clone or worktree, or after
 # a version bump. The mod typechecks against the plugin API's types, which
 # Claude Code writes to .claude-plugin/types when an interactive session loads
-# the mod. Nothing a fresh clone runs writes them, so git keeps them, though
-# Claude Code adds a .gitignore there that hides any new file.
+# the mod. Nothing a fresh clone runs writes them, so git keeps them, all but
+# claude-code-mcp, as the mod's tsconfig explains.
 cmp -s package-lock.json node_modules/.gates-lock ||
   { npm ci && cp package-lock.json node_modules/.gates-lock; } || exit 1
 node_modules/.bin/tsc -p skills/houston &&
