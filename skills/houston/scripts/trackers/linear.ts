@@ -19,6 +19,7 @@ import {
   NotFound,
   type Ticket,
   type TicketComment,
+  type TicketRef,
   type TicketState,
   type Tracker,
 } from "./types.ts";
@@ -236,6 +237,18 @@ export function repoOf(
   return null;
 }
 
+// A blocking issue is done in a completed state and canceled in a canceled
+// one, which is where Linear also moves a duplicate.
+function toRef(i: Ref): TicketRef {
+  const state = STATE[i.state.type];
+  return {
+    id: i.identifier,
+    title: i.title ?? "",
+    state: state === "done" || state === "canceled" ? state : "open",
+    stateName: i.state.name ?? i.state.type,
+  };
+}
+
 export function toTicket(i: LinearIssue): Ticket {
   return {
     id: i.identifier,
@@ -256,11 +269,7 @@ export function toTicket(i: LinearIssue): Ticket {
     completedAt: i.completedAt ?? null,
     blockers: i.inverseRelations.nodes
       .filter((r) => r.type === "blocks")
-      .map((r) => ({
-        id: r.issue.identifier,
-        title: r.issue.title ?? "",
-        done: DONE.includes(r.issue.state.type),
-      })),
+      .map((r) => toRef(r.issue)),
     openChildren: i.children.nodes.filter((c) => !DONE.includes(c.state.type)).length,
     prs: i.attachments.nodes.map((a) => a.url).filter((u) => parsePrUrl(u) !== null),
     closes: `Closes ${i.identifier}`,

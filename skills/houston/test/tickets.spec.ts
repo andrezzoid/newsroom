@@ -47,13 +47,19 @@ describe("readiness", () => {
   });
 
   test("an open blocker blocks; a done one does not", () => {
-    expect(readiness(ticket({ blockers: [{ id: "ENG-0", title: "", done: false }] }))).toEqual({
+    expect(
+      readiness(
+        ticket({ blockers: [{ id: "ENG-0", title: "", state: "open", stateName: "Todo" }] }),
+      ),
+    ).toEqual({
       ready: false,
       reason: "blocked by ENG-0",
     });
-    expect(readiness(ticket({ blockers: [{ id: "ENG-0", title: "", done: true }] })).ready).toBe(
-      true,
-    );
+    expect(
+      readiness(
+        ticket({ blockers: [{ id: "ENG-0", title: "", state: "done", stateName: "Done" }] }),
+      ).ready,
+    ).toBe(true);
   });
 
   test("a parent with open children is a spec, not a slice", () => {
@@ -437,7 +443,7 @@ describe("Linear adapter", () => {
       state: "started",
       stateName: "In Review",
       repo: "andrezzoid/app",
-      blockers: [{ id: "ENG-0", title: "First", done: true }],
+      blockers: [{ id: "ENG-0", title: "First", state: "canceled", stateName: "canceled" }],
       openChildren: 1,
       prs: ["https://github.com/o/r/pull/4"],
       closes: "Closes ENG-1",

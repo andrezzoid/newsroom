@@ -103,6 +103,21 @@ export function toTicket(
   };
 }
 
+// An issue as a blocker. GitHub records why an issue closed: completed, not
+// planned or duplicate. Only completed delivered the work. An issue closed
+// before GitHub recorded reasons has none, and counts as completed.
+function toRef(id: string, issue: GhIssue): TicketRef {
+  if (issue.state === "open") return { id, title: issue.title, state: "open", stateName: "open" };
+  const reason = issue.state_reason ?? "completed";
+  if (reason === "completed") return { id, title: issue.title, state: "done", stateName: "closed" };
+  return {
+    id,
+    title: issue.title,
+    state: "canceled",
+    stateName: `closed as ${reason.replaceAll("_", " ")}`,
+  };
+}
+
 // Native issue dependencies first; the body covers repositories that do not
 // use them, as a "Blocked by: #12, o/r#13" line or a "## Blocked by" section
 // (the to-tickets template), with issue URLs too. Returns full ids.
@@ -159,11 +174,7 @@ export class GithubTracker implements Tracker {
         `repos/${repo}/issues/${issue.number}/dependencies/blocked_by`,
       ) ?? []) {
         const r = repoOfUrl(b.repository_url, repo);
-        refs.set(`${r}#${b.number}`, {
-          id: `${r}#${b.number}`,
-          title: b.title,
-          done: b.state === "closed",
-        });
+        refs.set(`${r}#${b.number}`, toRef(`${r}#${b.number}`, b));
       }
     } catch {
       // repositories without issue dependencies fall back to the body
@@ -173,9 +184,9 @@ export class GithubTracker implements Tracker {
       try {
         const ref = parseId(id);
         const b = api<GhIssue>(`repos/${ref.repo}/issues/${ref.number}`);
-        refs.set(id, { id, title: b.title, done: b.state === "closed" });
+        refs.set(id, toRef(id, b));
       } catch {
-        refs.set(id, { id, title: "(unreadable)", done: false });
+        refs.set(id, { id, title: "(unreadable)", state: "open", stateName: "unreadable" });
       }
     }
     return [...refs.values()];
