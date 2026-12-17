@@ -23,7 +23,7 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
        The plan, verbatim:
        <the spec, the ticket or the instruction, exactly as written>
 
-    When the session offers no `poke-holes-reviewer` agent type, as some cloud sessions don't, spawn a `general-purpose` agent per lens instead, with the model the definition's frontmatter names. Put this line above its prompt, with the path resolved: `First read <this skill's folder>/../../agents/poke-holes-reviewer.md and follow it as your instructions. Spawn no agents.`
+    When the session offers no `poke-holes-reviewer` agent type, as some cloud sessions don't, spawn a `general-purpose` agent per lens instead, with the model and effort the definition's frontmatter names, or the session's own model when that one is out of reach. Put this line above its prompt, with the path resolved: `First read <this skill's folder>/../../agents/poke-holes-reviewer.md and follow it as your instructions. Spawn no agents.`
 
     Cold's prompt carries the plan's problem statement instead of the plan. Keep your summary, suspicions and reading of the plan out of every prompt: they carry the guesses this review exists to catch. On a run after fixes, scope the prompt to the repaired area plus the acceptance tests, and leave the previous table out: confirming a list is how the list gets gamed. Done when every reviewer has replied. Wait for any still running: one that hasn't replied when the session ends loses its findings but looks like a finished check.
 
