@@ -488,7 +488,7 @@ export function openPrs(repo: string, branch: string, linked: string[]): string[
   const urls = new Set<string>();
   try {
     for (const p of api<GhPull[] | null>(
-      `repos/${repo}/pulls?head=${ownerOf(repo)}:${branch}&state=open`,
+      `repos/${repo}/pulls?head=${ownerOf(repo)}:${encodeURIComponent(branch)}&state=open`,
     ) ?? [])
       urls.add(p.html_url);
   } catch {
