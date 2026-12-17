@@ -1079,8 +1079,9 @@ test('/prose-lint stats keeps an example whose pipe has a backslash before it in
 
   const ran = await $.command.run(stats('stats'))
 
+  const [header] = ruleTableOf(ran.text)
   const cells = cellsOf(adverbsRow(ran.text))
-  expect(cells.length).toBe(5)
+  expect(cells.length).toBe(cellsOf(header ?? '').length)
   expect(seen(cells[3])).toBe('"a \\| b"')
 })
 
@@ -1101,9 +1102,10 @@ test('/prose-lint coach keeps each row of its table as wide as the header, whate
 
   const ran = await $.command.run(coach)
 
-  const [header, ...rows] = ruleTableOf(ran.text)
-  expect(rows.map(row => cellsOf(row).length)).toEqual([5, 5])
-  expect(cellsOf(header ?? '').length).toBe(5)
+  const [header = '', ...rows] = ruleTableOf(ran.text)
+  // The delimiter row and the rule's row.
+  expect(rows).toHaveLength(2)
+  for (const row of rows) expect(cellsOf(row).length).toBe(cellsOf(header).length)
 })
 
 test('/prose-lint coach asks Claude, out of the user\'s sight, for up to three changes', async ($, on) => {
