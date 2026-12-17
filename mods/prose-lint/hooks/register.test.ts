@@ -1008,6 +1008,104 @@ test('/prose-lint coach shows each rule\'s written count, kept rate, examples an
   expect(ran.text).toContain('| Team.Terms | 5 | 80% | "newsroom", "Vale" | /repo/.vale.ini |')
 })
 
+// A day of 1,000 words, enough for the coach, whose one rule kept `examples`
+// as Vale matched them.
+const withExamples = (...examples: string[]) =>
+  new Map<string, unknown>([
+    [
+      STATS,
+      {
+        configs: ['bundled rules'],
+        words: { docs: 1000 },
+        rules: { 'Newsroom.Adverbs': counts(2, 1, 1) },
+        fixEdits: 0,
+        examples: { 'Newsroom.Adverbs': examples },
+      },
+    ],
+  ])
+
+// A table row's cells, split as GitHub Flavored Markdown splits them: at each
+// pipe no backslash escapes. The pipes at either end close the row.
+const cellsOf = (row: string): string[] => {
+  const cells = ['']
+  for (let i = 0; i < row.length; i++) {
+    if (row[i] === '|') cells.push('')
+    else cells[cells.length - 1] += row[i] === '\\' ? row[i] + (row[++i] ?? '') : row[i]
+  }
+  if (cells[0]?.trim() === '') cells.shift()
+  if (cells.at(-1)?.trim() === '') cells.pop()
+  return cells.map(cell => cell.trim())
+}
+
+// What a reader sees of a cell: Markdown drops the backslash that escapes a
+// punctuation mark.
+const seen = (cell: string | undefined) => cell?.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+
+// The lines of the rule table, from its header to the blank line after it.
+const ruleTableOf = (text: string | undefined) => {
+  const lines = (text ?? '').split('\n')
+  const start = lines.indexOf('| Rule | Written | Kept | Examples | Config |')
+  const end = lines.indexOf('', start)
+  return lines.slice(start, end === -1 ? undefined : end)
+}
+
+const adverbsRow = (text: string | undefined) => ruleTableOf(text).find(line => line.startsWith('| Newsroom.Adverbs |')) ?? ''
+
+test('/prose-lint stats keeps an example with a pipe in its own cell', async ($, on) => {
+  storeIn(on, withExamples('a | b'))
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(stats('stats'))
+
+  const [header] = ruleTableOf(ran.text)
+  expect(cellsOf(adverbsRow(ran.text)).length).toBe(cellsOf(header ?? '').length)
+})
+
+test('/prose-lint stats shows an example with a pipe as Vale matched it', async ($, on) => {
+  storeIn(on, withExamples('a | b'))
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(stats('stats'))
+
+  expect(seen(cellsOf(adverbsRow(ran.text))[3])).toBe('"a | b"')
+})
+
+test('/prose-lint stats keeps an example whose pipe has a backslash before it in its own cell, as Vale matched it', async ($, on) => {
+  storeIn(on, withExamples('a \\| b'))
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(stats('stats'))
+
+  const cells = cellsOf(adverbsRow(ran.text))
+  expect(cells.length).toBe(5)
+  expect(seen(cells[3])).toBe('"a \\| b"')
+})
+
+test('/prose-lint stats keeps an example Vale matched across a line break on its row, as one line', async ($, on) => {
+  storeIn(on, withExamples('line\nbreak'))
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(stats('stats'))
+
+  expect(cellsOf(adverbsRow(ran.text))).toEqual(['Newsroom.Adverbs', '2', '50%', '"line break"', 'bundled rules'])
+})
+
+test('/prose-lint coach keeps each row of its table as wide as the header, whatever its examples hold', async ($, on) => {
+  storeIn(on, withExamples('a | b', 'line\nbreak'))
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(coach)
+
+  const [header, ...rows] = ruleTableOf(ran.text)
+  expect(rows.map(row => cellsOf(row).length)).toEqual([5, 5])
+  expect(cellsOf(header ?? '').length).toBe(5)
+})
+
 test('/prose-lint coach asks Claude, out of the user\'s sight, for up to three changes', async ($, on) => {
   storeIn(on, coachHistory())
   mock.clock(on, { now: NOON })

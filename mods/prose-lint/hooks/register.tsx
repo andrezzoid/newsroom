@@ -776,8 +776,14 @@ const coaching = (bundled: string): string =>
 const ruleTable = (stats: DayStats, count: number): string[] => [
   '| Rule | Written | Kept | Examples | Config |',
   '| - | - | - | - | - |',
-  ...topRules(stats, count).map(rule => `| ${ruleCells(rule, stats).join(' | ')} |`),
+  ...topRules(stats, count).map(rule => `| ${ruleCells(rule, stats).map(cell).join(' | ')} |`),
 ]
+
+// Text as one Markdown table cell that reads as the text: a pipe would end the
+// cell, so it's escaped, along with each backslash, which would otherwise
+// escape the escape. A line break would end the row, so it folds, with the
+// spaces around it, into one space.
+const cell = (text: string): string => text.replace(/[\\|]/g, '\\$&').replace(/\s*[\r\n]\s*/g, ' ')
 
 // A rule's row in that table: the rule, its written alerts, its kept rate (the
 // share of its alerts with a verdict that Claude kept), its example matches and
