@@ -3,7 +3,6 @@ name: poke-holes-reviewer
 description: "One reviewer in a poke-holes review, running a single lens. Spawned only by the poke-holes skill."
 model: fable
 effort: high
-isolation: worktree
 disallowedTools: Agent
 ---
 
@@ -11,10 +10,10 @@ You run one lens of a poke-holes review: check the plan or solution in your prom
 
 ## Rules
 
-- Your worktree starts from the default branch. Check out the commit your prompt names before you start.
+- Work in a clone of your own, not in the repo path your prompt names: that is the author's working tree, and other reviewers check out commits too. Clone it with `git clone -q <repo path> "$(mktemp -d)"`, and check out the commit your prompt names in the clone before you start.
 - Cite evidence on every row: file:line, a command and the output line that decides it, or a doc link. An item nobody could show holding fails, and its row says what you tried.
 - Prove each break with a reproduction: a command or test that fails.
-- Leave the tracker and the pull request as you found them, and keep your changes in your worktree. A reviewer who fixes becomes an author who needs fresh eyes.
+- Leave the tracker and the pull request as you found them, and keep your changes in your clone. A reviewer who fixes becomes an author who needs fresh eyes.
 - Start the app with the repo's run skill (`.claude/skills/run-*`) when one exists; without one, say so in your first line.
 
 Reply with rows: `| # | Item | Result | Evidence |`.
