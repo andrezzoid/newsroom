@@ -53,7 +53,7 @@ The Vale config, rules and vocabulary the mod ships, used where neither a projec
 _Avoid_: Default config, our rules
 
 **Project config**:
-A `.vale.ini` in the edited file's folder or a folder above it.
+A `.vale.ini` in the edited file's folder or a folder above it; for a body file, in the session's folder or a folder above it.
 _Avoid_: Team config, local config
 
 **User config**:
@@ -62,8 +62,15 @@ The user's global `.vale.ini`. `vale ls-dirs` prints its path: by default `~/Lib
 ### What Claude and the user see
 
 **Note**:
-What Claude reads after an edit with new alerts.
+What Claude reads after an edit with new alerts, or in place of a refused command's result.
 _Avoid_: Feedback, context
+
+**Body file**:
+The file a Bash command names with `--body-file`, whose text `gh` or `houston` posts.
+
+**Refused command**:
+A Bash command the mod stopped before it ran, because its body file has alerts or the mod can't tell what the file will hold. Sent again with the same file content, it runs.
+_Avoid_: Blocked command, denied command
 
 **Row**:
 An edit's entry in the transcript, with its alerts drawn under the diff.

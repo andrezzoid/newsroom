@@ -8,7 +8,9 @@ import type { Counts, DayStats, Kind, OpenAlert, ProseAlert, ProseReport } from 
 // the call's transcript row shows them under the diff. A project's own
 // .vale.ini decides the rules when there is one; otherwise vale/.vale.ini
 // does. Each edit also feeds the day's stats: words written, alerts written,
-// and, when the turn ends, which alerts Claude fixed or kept.
+// and, when the turn ends, which alerts Claude fixed or kept. Before a Bash
+// command with --body-file runs, lints that file, and refuses the command once
+// when it has alerts.
 // types/index.d.ts declares what the rows and the stats keep.
 
 type Hunk = { oldStart: number; newStart: number; lines: readonly string[] }
@@ -45,6 +47,12 @@ const reports = atom({ plugin: 'prose-lint', key: 'reports' } as const, { config
 
 // The alerts Claude wrote in the current turn, given a verdict when it ends.
 const open = atom({ plugin: 'prose-lint', key: 'open' } as const, [] as OpenAlert[])
+
+// Each command the mod refused, with the content its files had then. The same
+// pair sent again runs, which is how Claude keeps alerts. Every one stays for
+// the session, because parallel calls can refuse several before one comes back,
+// and a command that failed for another reason can come back twice.
+const refused = atom({ plugin: 'prose-lint', key: 'refused' } as const, [] as string[])
 
 // The window /prose-lint stats reads, in days, today included.
 const STATS_DAYS = 30
@@ -104,9 +112,9 @@ export const register: Register = on => {
     const cwd = await $.session.cwd()
     const results: (Linted | undefined)[] = []
     for (const path of paths) {
-      const absolute = path.startsWith('/') ? path : `${cwd}/${path}`
-      const isDir = (await $.fs.stat(absolute).catch(() => undefined))?.kind === 'dir'
-      results.push(await lint($, [absolute], isDir ? absolute : dirname(absolute)))
+      const target = absolute(path, cwd)
+      const isDir = (await $.fs.stat(target).catch(() => undefined))?.kind === 'dir'
+      results.push(await lint($, [target], isDir ? target : dirname(target)))
     }
 
     const linted = results.filter(result => result !== undefined)
@@ -123,6 +131,14 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Edit' }, async ($, e, next) => {
     const ran = await next(e)
     return ran.deny !== undefined || ran.isError || ran.result.staged ? ran : withAlerts($, ran, e.tool_use_id, ran.result)
+  })
+
+  // gh and houston post the file that --body-file names, where a fix costs
+  // another edit in public, so the lint comes before the command. A failure
+  // here never blocks Claude's command.
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const refusal = await refuse($, e.command).catch(() => undefined)
+    return refusal === undefined ? next(e) : { deny: refusal }
   })
 
   // Each surface draws an Edit's or Write's diff in a different place: the
@@ -314,8 +330,77 @@ const withAlerts = async <R extends { context?: readonly string[] }>(
   return { ...ran, context: [...(ran.context ?? []), describe(found, linted.configLabel)] }
 }
 
-// Every alert Vale reports for the paths (files or folders), keyed by file;
-// Vale omits files without alerts. Vale itself picks the config, from `dir`:
+// What Claude reads in place of a Bash command's result when the mod refuses
+// it, or undefined to let it run: a command with no --body-file, one refused
+// before with the same file content, or one whose files have no alerts. A file
+// the mod can't lint before the command runs refuses it too, or prose would
+// reach GitHub unlinted with nobody told.
+const refuse = async ($: EngineInterface, command: string): Promise<string | undefined> => {
+  const paths = bodyFiles(command)
+  if (paths.length === 0) return undefined
+  const cwd = await $.session.cwd()
+  const texts = await Promise.all(
+    paths.map(path => (namesEarlier(command, path) ? undefined : readFile($, absolute(path, cwd)))),
+  )
+  const key = JSON.stringify([command, ...texts])
+  if ((await read($, refused)).includes(key)) return undefined
+
+  const reasons: string[] = []
+  for (const [index, path] of paths.entries()) {
+    const text = texts[index]
+    // An unread file lints as empty text, which finds nothing but tells
+    // whether Vale runs: where it doesn't, the mod refuses no command.
+    const linted = await lint($, { markdown: text ?? '' }, cwd)
+    if (!linted) return undefined
+    const found = Object.values(linted.byFile)[0] ?? []
+    if (text === undefined) {
+      reasons.push(
+        `prose-lint can't tell what --body-file ${path} will post. Write the file in an earlier command, ` +
+          "then pass its literal absolute path, and don't name the file before the flag.",
+      )
+    } else if (found.length > 0) reasons.push(`${path}: ${describe(found, linted.configLabel)}`)
+  }
+  if (reasons.length === 0) return undefined
+
+  await update($, refused, list => [...list, key])
+  return ['This command did not run. Fix what follows, or send the same command again to run it as is.', ...reasons].join('\n')
+}
+
+// A heredoc, from its << to the line that ends it. $3 is the rest of the line
+// that opens it, which is still part of the command.
+const HEREDOC = /<<-?[ \t]*\\?(['"]?)([\w-]+)\1([^\n]*)\n(?:[^]*?\n)??[ \t]*\2(?=\n|$)/g
+
+// A comment, or one word as the shell splits them, with its quotes on.
+const WORD = /#[^\n]*|(?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\;&|<>()])+/g
+
+const FLAG = '--body-file'
+
+// The paths a Bash command gives --body-file, without their quotes. A variable
+// stays unexpanded, so it names no file. It reads only this flag, and only
+// enough shell to tell the flag from text that mentions it: quotes, comments
+// and heredocs. Reading the prose out of every git and gh flag took 335 lines
+// (PR #22).
+const bodyFiles = (command: string): string[] => {
+  const words = command.replace(HEREDOC, '$3').replace(/\\\n/g, '').match(WORD) ?? []
+  return words
+    .flatMap((word, index) =>
+      word === FLAG ? (words[index + 1] ?? []) : word.startsWith(`${FLAG}=`) ? word.slice(FLAG.length + 1) : [],
+    )
+    .map(word => word.replace(/\\([^])|['"]/g, '$1'))
+}
+
+// True when the command names the file before it gives it to --body-file, as in
+// `cat > body.md <<EOF … EOF` then `gh pr create --body-file body.md`: the
+// command may write the file first, so what it holds now is not what gets posted.
+const namesEarlier = (command: string, path: string): boolean =>
+  command
+    .slice(0, command.lastIndexOf(FLAG))
+    .replace(/--body-file[= ]\S+/g, '')
+    .includes(path)
+
+// Every alert Vale reports for the input, keyed by file: paths of files or
+// folders, or the text of a Markdown document. Vale omits files without
+// alerts. Vale itself picks the config, from `dir`:
 // a .vale.ini there or in a folder above, else the user's global one, the
 // same search a team's own `vale` runs make. Only when it finds neither do
 // the bundled rules run. A project config wins because it states the team's
@@ -324,7 +409,12 @@ const withAlerts = async <R extends { context?: readonly string[] }>(
 // Never throws: a failure (Vale missing, a project config with unsynced
 // styles) shows a toast and returns undefined, so a lint problem never fails
 // Claude's edit.
-const lint = async ($: EngineInterface, paths: string[], dir: string): Promise<Linted | undefined> => {
+const lint = async (
+  $: EngineInterface,
+  input: string[] | { markdown: string },
+  dir: string,
+): Promise<Linted | undefined> => {
+  const [args, stdin] = Array.isArray(input) ? [input] : [['--ext=.md'], input.markdown]
   const root = pluginRoot($)
   const bundled = bundledConfig($)
 
@@ -332,12 +422,12 @@ const lint = async ($: EngineInterface, paths: string[], dir: string): Promise<L
   // it as a project's.
   const isOwnFile = dir === root || dir.startsWith(`${root}/`)
   if (!isOwnFile) {
-    const run = await vale($, ['--output', 'JSON', ...paths], dir)
+    const run = await vale($, ['--output', 'JSON', ...args], dir, stdin)
     if (!run) return undefined
     if (!isNoConfig(run)) return parse($, run, await labelFor($, dir), [])
   }
 
-  const run = await vale($, ['--config', bundled, '--output', 'JSON', ...paths], dir)
+  const run = await vale($, ['--config', bundled, '--output', 'JSON', ...args], dir, stdin)
   return run && parse($, run, BUNDLED, ['--config', bundled])
 }
 
@@ -371,11 +461,11 @@ const lintText = async (
   }
 }
 
-// Runs vale from `dir`; undefined, after a toast, when it can't start. Vale
-// lints one file in well under a second; the timeout only guards against a
-// hang holding Claude's edit, and leaves room for a folder.
-const vale = ($: EngineInterface, args: string[], dir: string): Promise<ProcessRunResult | undefined> =>
-  $.process.run(['vale', ...args], { cwd: dir, timeoutMs: 60_000 }).catch(err => {
+// Runs vale from `dir`, with `stdin` piped in; undefined, after a toast, when
+// it can't start. Vale lints one file in well under a second; the timeout only
+// guards against a hang holding Claude's call, and leaves room for a folder.
+const vale = ($: EngineInterface, args: string[], dir: string, stdin?: string): Promise<ProcessRunResult | undefined> =>
+  $.process.run(['vale', ...args], { cwd: dir, timeoutMs: 60_000, stdin }).catch(err => {
     $.ui.toast(`prose-lint: vale did not run (${String(err).slice(0, 120)}). Is it installed? (brew install vale)`)
     return undefined
   })
@@ -1013,6 +1103,15 @@ const describe = (found: ValeAlert[], configLabel: string): string => {
 }
 
 const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+// `path` as an absolute one, a relative one taken from `cwd`.
+const absolute = (path: string, cwd: string): string => (path.startsWith('/') ? path : `${cwd}/${path}`)
+
+// A regular file's text, or undefined when there is none: no such file, or a
+// pipe or device such as /dev/stdin, where a read could wait for input that
+// never comes.
+const readFile = async ($: EngineInterface, path: string): Promise<string | undefined> =>
+  (await $.fs.stat(path).catch(() => undefined))?.kind === 'file' ? $.fs.read(path).catch(() => undefined) : undefined
 
 // The folder holding `path`: "/" for a file at the root, "." for a bare name.
 const dirname = (path: string): string => {

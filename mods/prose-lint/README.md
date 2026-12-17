@@ -3,6 +3,7 @@
 A Claude Code plugin that runs [Vale](https://vale.sh) over the prose Claude writes: Markdown, text, and comments in code.
 
 - After each Write or Edit, it lints the file and keeps the alerts on the lines Claude added. Claude reads them and rewrites what it got wrong. The transcript shows them under the diff, with each match underlined. When the turn ends, the alerts that got fixed, by Claude or by you, show struck through.
+- Before a Bash command with `--body-file <path>` runs, such as `gh pr create` or `gh issue comment`, it lints that file as Markdown. When the file has alerts, or the plugin can't tell what it will hold (a shell variable, standard input, a file the same command writes), the command doesn't run and Claude reads why. Claude fixes the file, or sends the same command again, which then runs.
 - `/prose-lint <file or folder>…` lints whole files. Claude reads the output too, so "fix these" works after it.
 - `/prose-lint stats [project]` shows Claude's writing in this session and the last 30 days: alerts per 1,000 words by week, the rules it trips most, each with how often it kept their alerts and the config that raised them, and docs against code comments. The plugin keeps these counts on your machine, in its own store, with no text but a few example matches per rule.
 - `/prose-lint coach` turns those stats into changes. It shows this session's line and the five rules Claude writes the most alerts of, each with how often Claude kept them, a few examples and the config that ran it. Claude then proposes up to three changes, such as turning a noisy rule off in its config or adding a line to `CLAUDE.md`, and applies only the ones you pick. It needs 1,000 words of writing in the last 30 days first.
@@ -34,7 +35,7 @@ claude plugin install prose-lint@newsroom
 
 The plugin uses the first config it finds:
 
-1. A `.vale.ini` in the edited file's folder or a folder above it: the project's own rules.
+1. A `.vale.ini` in the edited file's folder or a folder above it: the project's own rules. For a `--body-file`, which often sits in a temp folder, the search starts at the session's folder.
 2. Your global `.vale.ini`. `vale ls-dirs` prints its path: by default `~/Library/Application Support/vale/.vale.ini` on macOS and `~/.config/vale/.vale.ini` on Linux.
 3. The bundled rules in `vale/.vale.ini`: the `Newsroom` style in `vale/styles/Newsroom`, which this repo keeps, so the plugin downloads nothing. Each rule targets one sign in Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) or one line of its author's writing rules, and each alert's message names it before the fix.
 
@@ -62,7 +63,7 @@ To keep the bundled rules and add your own, copy `vale/.vale.ini` and its `style
 
 ## Catch what the plugin can't see
 
-The plugin sees only the Write and Edit tools, so a file Claude writes through Bash (`cat >`, `sed`) goes unchecked. A pre-commit hook with the same `.vale.ini` covers every staged file. Save this as `.git/hooks/pre-commit` and make it executable:
+The plugin sees the Write and Edit tools and the `--body-file` flag, so any other file Claude writes through Bash (`cat >`, `sed`) goes unchecked, and so does text in a command itself, such as `gh pr create --body` or `git commit -m`. A pre-commit hook with the same `.vale.ini` covers every staged file. Save this as `.git/hooks/pre-commit` and make it executable:
 
 ```sh
 #!/bin/sh

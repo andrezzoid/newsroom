@@ -89,6 +89,10 @@ declare module 'claude-code' {
       // Keyed by the Edit or Write call's tool_use_id.
       reports: StateFamily<ProseReport>
       open: OpenAlert[]
+      // Each Bash command the mod refused this session, as the JSON of an
+      // array: its text, then the content of each file it names with
+      // --body-file, null for one the mod couldn't read.
+      refused: string[]
     }
   }
 }

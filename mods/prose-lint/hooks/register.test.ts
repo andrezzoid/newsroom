@@ -1251,3 +1251,171 @@ test('a vale failure leaves the result alone', async ($, on) => {
 
   expect(ran.context).toBeUndefined()
 })
+
+// A session in /repo where Vale finds the filler adverb alert in each file that
+// holds that adverb. `files` are the files on disk, by path, read when the test
+// runs. Without `hasVale`, Vale can't start. `ran` holds each Bash command that
+// got past the mod, `linted` each text Vale read.
+const bash = (on: On, files: Record<string, string>, { hasVale = true } = {}) => {
+  const ran: string[] = []
+  const linted: { argv: readonly string[]; cwd?: string; text?: string }[] = []
+  on('session.cwd', () => ({ value: '/repo' }))
+  on('fs.stat', (_, e) =>
+    e.path in files ? { value: { kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false } } : { deny: 'ENOENT' },
+  )
+  on('fs.read', (_, e) => (e.path in files ? { value: files[e.path]! } : { deny: 'ENOENT' }))
+  on('process.run', (_, e) => {
+    if (!hasVale) return { deny: 'ENOENT' }
+    if (!isBundled(e.argv)) return noConfig
+    linted.push({ argv: e.argv, cwd: e.init?.cwd, text: e.init?.stdin })
+    return vale(e.init?.stdin?.includes('just') ? [alert(1, 'just')] : [])
+  })
+  on('tool.call', { tool: 'Bash' }, (_, e) => {
+    ran.push(e.command)
+    return { result: { stdout: '', stderr: '', interrupted: false } }
+  })
+  return { ran, linted }
+}
+
+test('a command whose --body-file has an alert does not run', async ($, on) => {
+  const { ran } = bash(on, { '/tmp/body.md': 'It just works.' })
+
+  const result = await $.tool.call({ tool: 'Bash', command: 'gh pr create --title "Do it" --body-file /tmp/body.md' })
+
+  expect(result.deny).toBeDefined()
+  expect(ran).toEqual([])
+})
+
+test("a refused command hands Claude the note with the file's alert", async ($, on) => {
+  bash(on, { '/tmp/body.md': 'It just works.' })
+
+  const result = await $.tool.call({ tool: 'Bash', command: 'gh pr create --body-file /tmp/body.md' })
+
+  expect(result.deny).toContain("- 1:1 Filler adverb 'just': let the verb carry it.")
+})
+
+test('a refused command runs when Claude sends it again and its file is the same', async ($, on) => {
+  const { ran } = bash(on, { '/tmp/body.md': 'It just works.' })
+  const command = 'gh pr create --body-file /tmp/body.md'
+
+  await $.tool.call({ tool: 'Bash', command })
+  const again = await $.tool.call({ tool: 'Bash', command })
+
+  expect(again.deny).toBeUndefined()
+  expect(ran).toEqual([command])
+})
+
+test('a refused command whose file changed and still has an alert does not run', async ($, on) => {
+  const files = { '/tmp/body.md': 'It just works.' }
+  const { ran } = bash(on, files)
+  const command = 'gh pr create --body-file /tmp/body.md'
+
+  await $.tool.call({ tool: 'Bash', command })
+  files['/tmp/body.md'] = 'It still just works.'
+  const again = await $.tool.call({ tool: 'Bash', command })
+
+  expect(again.deny).toContain("- 1:1 Filler adverb 'just'")
+  expect(ran).toEqual([])
+})
+
+test('the first of two refused commands runs when Claude sends it again', async ($, on) => {
+  const { ran } = bash(on, { '/tmp/a.md': 'It just works.', '/tmp/b.md': 'It just fails.' })
+  const first = 'gh issue comment 1 --body-file /tmp/a.md'
+
+  await $.tool.call({ tool: 'Bash', command: first })
+  await $.tool.call({ tool: 'Bash', command: 'gh issue comment 2 --body-file /tmp/b.md' })
+  const again = await $.tool.call({ tool: 'Bash', command: first })
+
+  expect(again.deny).toBeUndefined()
+  expect(ran).toEqual([first])
+})
+
+test('a houston command whose --body-file has no alerts runs', async ($, on) => {
+  const { ran, linted } = bash(on, { '/tmp/report.md': 'It works.' })
+  const command = 'houston pr report 7 --body-file /tmp/report.md'
+
+  const result = await $.tool.call({ tool: 'Bash', command })
+
+  expect(linted.map(run => run.text)).toEqual(['It works.'])
+  expect(result.deny).toBeUndefined()
+  expect(ran).toEqual([command])
+})
+
+test('a command whose --body-file does not exist yet is refused, with the advice to write it in an earlier command', async ($, on) => {
+  const { ran } = bash(on, {})
+
+  const result = await $.tool.call({ tool: 'Bash', command: 'gh pr create --body-file /tmp/body.md' })
+
+  expect(result.deny).toContain('/tmp/body.md')
+  expect(result.deny).toContain('earlier command')
+  expect(ran).toEqual([])
+})
+
+test('a Bash command without --body-file runs with no lint', async ($, on) => {
+  const { ran, linted } = bash(on, { '/tmp/body.md': 'It just works.' })
+
+  await $.tool.call({ tool: 'Bash', command: 'cat /tmp/body.md' })
+
+  expect(linted).toEqual([])
+  expect(ran).toEqual(['cat /tmp/body.md'])
+})
+
+for (const [what, files] of [
+  ['exists', { '/tmp/body.md': 'It just works.' }],
+  ['does not exist', {}],
+] as const) {
+  test(`without Vale, a command whose --body-file ${what} runs`, async ($, on) => {
+    const { ran } = bash(on, files, { hasVale: false })
+    const command = 'gh pr create --body-file /tmp/body.md'
+
+    const result = await $.tool.call({ tool: 'Bash', command })
+
+    expect(result.deny).toBeUndefined()
+    expect(ran).toEqual([command])
+  })
+}
+
+// What these files hold now isn't what the command would post.
+for (const command of [
+  'gh pr create --body-file "$BODY"',
+  'gh pr create --body-file -',
+  "cat > /tmp/body.md <<'EOF'\nIt just works.\nEOF\ngh pr create --body-file /tmp/body.md",
+]) {
+  test(`${JSON.stringify(command)} is refused once`, async ($, on) => {
+    const { ran } = bash(on, { '/tmp/body.md': 'It works.' })
+
+    const result = await $.tool.call({ tool: 'Bash', command })
+    await $.tool.call({ tool: 'Bash', command })
+
+    expect(result.deny).toContain('earlier command')
+    expect(ran).toEqual([command])
+  })
+}
+
+test("a --body-file lints as Markdown from the session's folder, wherever the file is", async ($, on) => {
+  const { linted } = bash(on, { '/tmp/body': 'It works.' })
+
+  await $.tool.call({ tool: 'Bash', command: 'gh pr create --body-file /tmp/body' })
+
+  expect(linted.map(run => [run.argv.includes('--ext=.md'), run.cwd, run.text])).toEqual([[true, '/repo', 'It works.']])
+})
+
+// Every way a command writes the flag reaches the file, and a mention of the
+// flag in other text doesn't.
+for (const [command, read] of [
+  ['gh issue comment 1 --body-file=notes.md', ['Notes.']],
+  ['gh pr create \\\n  --title "Fix #12" \\\n  --body-file "/tmp/my body.md"', ['Body.']],
+  ["# Don't merge yet\ngh pr create --body-file notes.md --title 'Do it'", ['Notes.']],
+  ['gh issue comment 1 --body-file notes.md && gh issue comment 2 --body-file "/tmp/my body.md"', ['Notes.', 'Body.']],
+  ['grep -rn -- "--body-file notes.md" skills', []],
+  ["cat > guide.md <<'EOF'\nIt doesn't read --body-file notes.md\nEOF", []],
+] as const) {
+  test(`${JSON.stringify(command)} lints ${read.length === 0 ? 'nothing' : read.join(' and ')}`, async ($, on) => {
+    const { ran, linted } = bash(on, { '/repo/notes.md': 'Notes.', '/tmp/my body.md': 'Body.' })
+
+    await $.tool.call({ tool: 'Bash', command })
+
+    expect(linted.map(run => run.text)).toEqual([...read])
+    expect(ran).toEqual([command])
+  })
+}
