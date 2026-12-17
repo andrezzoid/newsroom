@@ -9,4 +9,4 @@ Each mod and skill in this harness keeps its own vocabulary and decisions beside
 
 ## Relationships
 
-None yet: prose-lint shares no terms or data with anything else in the harness.
+The houston CLI takes the text it posts only from `--body-file`, because prose-lint lints that file before the command runs.

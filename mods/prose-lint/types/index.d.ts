@@ -91,7 +91,7 @@ declare module 'claude-code' {
       open: OpenAlert[]
       // Each Bash command the mod refused this session, as the JSON of an
       // array: its text, then the content of each file it names with
-      // --body-file, null for one the mod couldn't read.
+      // --body-file, null where there is no file to read.
       refused: string[]
     }
   }

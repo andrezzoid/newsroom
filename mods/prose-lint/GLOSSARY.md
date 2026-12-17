@@ -66,7 +66,7 @@ What Claude reads after an edit with new alerts, or in place of a refused comman
 _Avoid_: Feedback, context
 
 **Body file**:
-The file a Bash command names with `--body-file`, whose text `gh` or `houston` posts.
+The file a Bash command names with `--body-file`, whose text the command posts, as `gh pr create` does.
 
 **Refused command**:
 A Bash command the mod stopped before it ran, because its body file has alerts or the mod can't tell what the file will hold. Sent again with the same file content, it runs.

@@ -1380,6 +1380,7 @@ for (const command of [
   'gh pr create --body-file "$BODY"',
   'gh pr create --body-file -',
   "cat > /tmp/body.md <<'EOF'\nIt just works.\nEOF\ngh pr create --body-file /tmp/body.md",
+  'cd /tmp && date > body.md && gh pr create --body-file /tmp/body.md',
 ]) {
   test(`${JSON.stringify(command)} is refused once`, async ($, on) => {
     const { ran } = bash(on, { '/tmp/body.md': 'It works.' })
@@ -1407,6 +1408,8 @@ for (const [command, read] of [
   ['gh pr create \\\n  --title "Fix #12" \\\n  --body-file "/tmp/my body.md"', ['Body.']],
   ["# Don't merge yet\ngh pr create --body-file notes.md --title 'Do it'", ['Notes.']],
   ['gh issue comment 1 --body-file notes.md && gh issue comment 2 --body-file "/tmp/my body.md"', ['Notes.', 'Body.']],
+  ['gh issue comment 1 --body-file notes.md && rm notes.md && gh issue comment 2 --body-file "/tmp/my body.md"', ['Notes.', 'Body.']],
+  ['# Post notes.md\ngh issue comment 1 --body-file notes.md', ['Notes.']],
   ['grep -rn -- "--body-file notes.md" skills', []],
   ["cat > guide.md <<'EOF'\nIt doesn't read --body-file notes.md\nEOF", []],
 ] as const) {
@@ -1419,3 +1422,17 @@ for (const [command, read] of [
     expect(ran).toEqual([command])
   })
 }
+
+test('a command that writes its own --body-file is refused again once that file has changed', async ($, on) => {
+  const files: Record<string, string> = {}
+  const { ran } = bash(on, files)
+  const command = './report > /tmp/body.md && gh issue comment 1 --body-file /tmp/body.md'
+
+  await $.tool.call({ tool: 'Bash', command })
+  await $.tool.call({ tool: 'Bash', command })
+  files['/tmp/body.md'] = 'It works.'
+  const later = await $.tool.call({ tool: 'Bash', command })
+
+  expect(later.deny).toContain('earlier command')
+  expect(ran).toEqual([command])
+})

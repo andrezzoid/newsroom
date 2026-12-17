@@ -63,7 +63,7 @@ To keep the bundled rules and add your own, copy `vale/.vale.ini` and its `style
 
 ## Catch what the plugin can't see
 
-The plugin sees the Write and Edit tools and the `--body-file` flag, so any other file Claude writes through Bash (`cat >`, `sed`) goes unchecked, and so does text in a command itself, such as `gh pr create --body` or `git commit -m`. A pre-commit hook with the same `.vale.ini` covers every staged file. Save this as `.git/hooks/pre-commit` and make it executable:
+The plugin sees the Write and Edit tools and the `--body-file` flag, so any other file Claude writes through Bash (`cat >`, `sed`) goes unchecked, and so does text a command gets another way, such as `gh pr create --body`, its `-F` or `git commit -m`. A pre-commit hook with the same `.vale.ini` covers every staged file. Save this as `.git/hooks/pre-commit` and make it executable:
 
 ```sh
 #!/bin/sh

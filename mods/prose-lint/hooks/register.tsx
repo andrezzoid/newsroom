@@ -133,9 +133,9 @@ export const register: Register = on => {
     return ran.deny !== undefined || ran.isError || ran.result.staged ? ran : withAlerts($, ran, e.tool_use_id, ran.result)
   })
 
-  // gh and houston post the file that --body-file names, where a fix costs
-  // another edit in public, so the lint comes before the command. A failure
-  // here never blocks Claude's command.
+  // A command such as `gh pr create` posts the file that --body-file names,
+  // where a fix costs another edit in public, so the lint comes before the
+  // command. A failure here never blocks Claude's command.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const refusal = await refuse($, e.command).catch(() => undefined)
     return refusal === undefined ? next(e) : { deny: refusal }
@@ -334,69 +334,88 @@ const withAlerts = async <R extends { context?: readonly string[] }>(
 // it, or undefined to let it run: a command with no --body-file, one refused
 // before with the same file content, or one whose files have no alerts. A file
 // the mod can't lint before the command runs refuses it too, or prose would
-// reach GitHub unlinted with nobody told.
+// go out unlinted with nobody told.
 const refuse = async ($: EngineInterface, command: string): Promise<string | undefined> => {
-  const paths = bodyFiles(command)
-  if (paths.length === 0) return undefined
+  const named = bodyFiles(command)
+  if (named.length === 0) return undefined
   const cwd = await $.session.cwd()
-  const texts = await Promise.all(
-    paths.map(path => (namesEarlier(command, path) ? undefined : readFile($, absolute(path, cwd)))),
+  const files = await Promise.all(
+    named.map(async file => ({ ...file, text: await readFile($, absolute(file.path, cwd)) })),
   )
-  const key = JSON.stringify([command, ...texts])
+  const key = JSON.stringify([command, ...files.map(file => file.text)])
   if ((await read($, refused)).includes(key)) return undefined
 
   const reasons: string[] = []
-  for (const [index, path] of paths.entries()) {
-    const text = texts[index]
-    // An unread file lints as empty text, which finds nothing but tells
+  for (const { path, mayChange, text } of files) {
+    // A missing file lints as empty text, which finds nothing but tells
     // whether Vale runs: where it doesn't, the mod refuses no command.
     const linted = await lint($, { markdown: text ?? '' }, cwd)
     if (!linted) return undefined
     const found = Object.values(linted.byFile)[0] ?? []
-    if (text === undefined) {
+    if (text === undefined || mayChange) {
       reasons.push(
-        `prose-lint can't tell what --body-file ${path} will post. Write the file in an earlier command, ` +
-          "then pass its literal absolute path, and don't name the file before the flag.",
+        `prose-lint can't tell what --body-file ${path} will post. Write the file in an earlier command, then pass its ` +
+          "literal absolute path, and don't name the file before the flag. Sent again, the same command posts it unlinted.",
       )
-    } else if (found.length > 0) reasons.push(`${path}: ${describe(found, linted.configLabel)}`)
+    } else if (found.length > 0) {
+      reasons.push(
+        `Fix ${path}, then send the command again. To keep alerts other than the must-fix ones, send it with the file ` +
+          `as it is.\n${describe(found, linted.configLabel)}`,
+      )
+    }
   }
   if (reasons.length === 0) return undefined
 
   await update($, refused, list => [...list, key])
-  return ['This command did not run. Fix what follows, or send the same command again to run it as is.', ...reasons].join('\n')
+  return ['This command did not run.', ...reasons].join('\n')
 }
 
-// A heredoc, from its << to the line that ends it. $3 is the rest of the line
-// that opens it, which is still part of the command.
-const HEREDOC = /<<-?[ \t]*\\?(['"]?)([\w-]+)\1([^\n]*)\n(?:[^]*?\n)??[ \t]*\2(?=\n|$)/g
+// A heredoc, from its << to the line that ends it: $3 is the rest of the line
+// that opens it, which is still part of the command, and $4 its text.
+const HEREDOC = /<<-?[ \t]*\\?(['"]?)([\w-]+)\1([^\n]*)\n((?:[^]*?\n)??)[ \t]*\2(?=\n|$)/g
 
 // A comment, or one word as the shell splits them, with its quotes on.
-const WORD = /#[^\n]*|(?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\\;&|<>()])+/g
+const WORD = /#[^\n]*|(?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\;&|<>()])+/g
 
 const FLAG = '--body-file'
 
-// The paths a Bash command gives --body-file, without their quotes. A variable
-// stays unexpanded, so it names no file. It reads only this flag, and only
-// enough shell to tell the flag from text that mentions it: quotes, comments
-// and heredocs. Reading the prose out of every git and gh flag took 335 lines
-// (PR #22).
-const bodyFiles = (command: string): string[] => {
-  const words = command.replace(HEREDOC, '$3').replace(/\\\n/g, '').match(WORD) ?? []
-  return words
-    .flatMap((word, index) =>
-      word === FLAG ? (words[index + 1] ?? []) : word.startsWith(`${FLAG}=`) ? word.slice(FLAG.length + 1) : [],
-    )
-    .map(word => word.replace(/\\([^])|['"]/g, '$1'))
+type BodyFile = {
+  // As the command gives it, without quotes: a variable stays unexpanded, so
+  // it names no file.
+  path: string
+  // The command names the file before the flag too, as in `cat > body.md` then
+  // `gh pr create --body-file body.md`, so it may write the file first, and
+  // what the file holds now may not be what gets posted.
+  mayChange: boolean
 }
 
-// True when the command names the file before it gives it to --body-file, as in
-// `cat > body.md <<EOF … EOF` then `gh pr create --body-file body.md`: the
-// command may write the file first, so what it holds now is not what gets posted.
-const namesEarlier = (command: string, path: string): boolean =>
-  command
-    .slice(0, command.lastIndexOf(FLAG))
-    .replace(/--body-file[= ]\S+/g, '')
-    .includes(path)
+// The files a Bash command gives --body-file. It reads only this flag, and
+// only enough shell to tell the flag from text that mentions it, in quotes,
+// comments and heredocs. So it misses a flag inside a quoted substitution,
+// url="$(gh pr create …)". Reading the prose out of every git and gh flag took
+// 335 lines (PR #22).
+const bodyFiles = (command: string): BodyFile[] => {
+  const files: BodyFile[] = []
+  const words = (command.replace(HEREDOC, '$3').replace(/\\\n/g, '').match(WORD) ?? []).filter(word => !word.startsWith('#'))
+  // What the command says ahead of each flag. A heredoc can be a script that
+  // writes the file, so its text counts too, wherever it sits.
+  const earlier = [...command.matchAll(HEREDOC)].map(heredoc => heredoc[4] ?? '')
+  words.forEach((word, index) => {
+    if (word === FLAG) return
+    const isValue = words[index - 1] === FLAG
+    if (!isValue && !word.startsWith(`${FLAG}=`)) {
+      earlier.push(unquote(word))
+      return
+    }
+    const path = unquote(isValue ? word : word.slice(FLAG.length + 1))
+    // By its name alone, since a command can spell the folder another way: cd
+    // first, or a variable.
+    files.push({ path, mayChange: earlier.some(text => text.includes(basename(path))) })
+  })
+  return files
+}
+
+const unquote = (word: string): string => word.replace(/\\([^])|['"]/g, '$1')
 
 // Every alert Vale reports for the input, keyed by file: paths of files or
 // folders, or the text of a Markdown document. Vale omits files without
@@ -1083,8 +1102,8 @@ const report = (linted: Linted[], cwd: string): string => {
   return lines.join('\n')
 }
 
-// The note Claude reads after a flagged edit, terse because it costs context
-// each time. It lists every alert, in file order within each section: later
+// The note Claude reads after a flagged edit, or in a refused command's result,
+// terse because it costs context each time. It lists every alert, in file order within each section: later
 // edits report only the lines they add, so an alert left out would never
 // reach Claude. Errors encode hard rules, so they have no way out; Claude
 // keeps any other alert only by telling the user why, so a quiet reply means
