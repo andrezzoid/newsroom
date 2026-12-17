@@ -1825,6 +1825,23 @@ describe("GitHub Issues tickets", () => {
     expect(json<Mission>(pr.out).id).toBe("o/r#12");
   });
 
+  test("inside a clone whose tracker is GitHub Issues, a bare 12 is issue #12", async () => {
+    const path = clone();
+    writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: GitHub Issues\n");
+    const r = await run(["mission", "show", "12", "--json"], { LINEAR_API_KEY: "" }, path);
+    expect(r.err).toBe("");
+    expect(json<Mission>(r.out).id).toBe("o/r#12");
+  });
+
+  test("inside a clone whose tracker is Linear, a bare 12 fails on the id", async () => {
+    const path = clone();
+    writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: Linear\n");
+    const r = await run(["mission", "show", "12"], { LINEAR_API_KEY: "" }, path);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("12 names no ticket here");
+    expect(r.err).toContain("as ENG-12");
+  });
+
   test("show is in babysit while a pull request from its branch is open", async () => {
     routes({
       ...current(),

@@ -21,6 +21,7 @@ import {
 } from "./types.ts";
 
 const IS_SHORT = new RegExp(`^${GITHUB_SHORT_ISSUE}$`);
+const IS_NUMBER = /^\d+$/;
 const IS_GITHUB = new RegExp(`^(?:${GITHUB_ISSUE}|${GITHUB_SHORT_ISSUE})$`);
 const IS_LINEAR = new RegExp(`^${LINEAR_KEY}$`);
 
@@ -30,8 +31,17 @@ export function trackerOf(id: string): TrackerName | null {
   return null;
 }
 
-// "#12" means issue 12 of the repository at hand.
+// "#12" means issue 12 of the repository at hand, and so does a bare "12"
+// when that repository names GitHub Issues as its tracker. Anywhere else a
+// bare number names no ticket, so it fails here, on the id, rather than
+// reaching Linear, whose credentials error would hide what is wrong.
 export function normalizeId(id: string, repo: string | null): string {
+  if (IS_NUMBER.test(id)) {
+    if (repo && repoTracker(repo)?.tracker === "github") return githubId(`#${id}`, repo);
+    throw new Error(
+      `${id} names no ticket here: name a Linear issue by its key, as ENG-${id}, and a GitHub issue as #${id} or owner/name#${id}`,
+    );
+  }
   if (IS_SHORT.test(id)) {
     if (!repo)
       throw new Error(`${id} needs a repository: pass --repo owner/name or run inside a clone`);
