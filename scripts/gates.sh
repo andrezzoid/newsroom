@@ -21,13 +21,18 @@ claude plugin validate . &&
   sh mods/prose-lint/vale/test.sh &&
   node --test --test-reporter=dot 'skills/houston/test/*.spec.ts' || exit 1
 
-# The houston CLI typechecks, lints clean, and keeps oxfmt's format. npm ci
-# installs the tools whenever node_modules was not installed from this exact
-# lockfile, as in a fresh clone or worktree, or after a version bump.
+# The houston CLI and the prose-lint mod typecheck and lint clean, and the CLI
+# keeps oxfmt's format. npm ci installs the tools whenever node_modules was not
+# installed from this exact lockfile, as in a fresh clone or worktree, or after
+# a version bump. The mod typechecks against the plugin API's types, which
+# Claude Code writes to .claude-plugin/types when an interactive session loads
+# the mod. Nothing a fresh clone runs writes them, so git keeps them, though
+# Claude Code adds a .gitignore there that hides any new file.
 cmp -s package-lock.json node_modules/.gates-lock ||
   { npm ci && cp package-lock.json node_modules/.gates-lock; } || exit 1
 node_modules/.bin/tsc -p skills/houston &&
-  node_modules/.bin/oxlint skills/houston &&
+  node_modules/.bin/tsc -p mods/prose-lint &&
+  node_modules/.bin/oxlint skills/houston mods/prose-lint &&
   node_modules/.bin/oxfmt --check 'skills/houston/**/*.ts' || exit 1
 
 # Every third-party skill's source names its license in skills/NOTICE.
@@ -65,14 +70,16 @@ if [ -n "$missing" ]; then
 fi
 
 # Every tracked file against the bundled rules, whoever wrote it, except
-# third-party code and the fixtures that hold slop on purpose. Any alert fails,
-# warnings too: Vale itself exits 1 only on errors. A line that quotes a rule
-# to explain it turns Vale off around itself, as the README does.
+# third-party code, the types Claude Code writes beside a mod, and the fixtures
+# that hold slop on purpose. Any alert fails, warnings too: Vale itself exits 1
+# only on errors. A line that quotes a rule to explain it turns Vale off around
+# itself, as the README does.
 # Third-party skills are the ones skills-lock.json lists, edited or not.
 # A symlink gets linted at its target, so the gates skip every link.
 set -- $(jq -r '.skills | keys[] | ":(exclude)skills/\(.)/**"' skills-lock.json)
 set -- "$@" $(git ls-files -s | awk '$1 == "120000" { print ":(exclude)" $4 }')
 alerts=$(git ls-files -z -- ':(exclude,glob)**/vendor/**' \
+  ':(exclude,glob)**/.claude-plugin/types/**' \
   ':(exclude,glob)mods/prose-lint/noise/*.md' ':(exclude)mods/prose-lint/vale/levels' \
   "$@" |
   xargs -0 vale --no-global --config mods/prose-lint/vale/.vale.ini --output line)

@@ -1027,11 +1027,16 @@ const withExamples = (...examples: string[]) =>
 // A table row's cells, split as GitHub Flavored Markdown splits them: at each
 // pipe no backslash escapes. The pipes at either end close the row.
 const cellsOf = (row: string): string[] => {
-  const cells = ['']
+  const cells: string[] = []
+  let cell = ''
   for (let i = 0; i < row.length; i++) {
-    if (row[i] === '|') cells.push('')
-    else cells[cells.length - 1] += row[i] === '\\' ? row[i] + (row[++i] ?? '') : row[i]
+    const char = row.charAt(i)
+    if (char === '|') {
+      cells.push(cell)
+      cell = ''
+    } else cell += char === '\\' ? char + row.charAt(++i) : char
   }
+  cells.push(cell)
   if (cells[0]?.trim() === '') cells.shift()
   if (cells.at(-1)?.trim() === '') cells.pop()
   return cells.map(cell => cell.trim())
