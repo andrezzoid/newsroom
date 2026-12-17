@@ -1085,6 +1085,18 @@ test('/prose-lint stats keeps an example whose pipe has a backslash before it in
   expect(seen(cells[3])).toBe('"a \\| b"')
 })
 
+test('/prose-lint coach hands Claude a config path with backslashes as written', async ($, on) => {
+  const history = withExamples('just')
+  history.set(STATS, { ...(history.get(STATS) as object), ruleConfigs: { 'Newsroom.Adverbs': ['C:\\repo\\.vale.ini'] } })
+  storeIn(on, history)
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(coach)
+
+  expect(adverbsRow(ran.text)).toContain('| C:\\repo\\.vale.ini |')
+})
+
 test('/prose-lint stats keeps an example Vale matched across a line break on its row, as one line', async ($, on) => {
   storeIn(on, withExamples('line\nbreak'))
   mock.clock(on, { now: NOON })

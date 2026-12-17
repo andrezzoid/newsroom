@@ -780,10 +780,12 @@ const ruleTable = (stats: DayStats, count: number): string[] => [
 ]
 
 // Text as one Markdown table cell that reads as the text: a pipe would end the
-// cell, so it's escaped, along with each backslash, which would otherwise
-// escape the escape. A line break would end the row, so it folds, with the
-// spaces around it, into one space.
-const cell = (text: string): string => text.replace(/[\\|]/g, '\\$&').replace(/\s*[\r\n]\s*/g, ' ')
+// cell, so it's escaped, and so is each backslash right before it, which would
+// otherwise escape the escape. Other backslashes stay as written, as Claude
+// reads the coach's table raw. A line break would end the row, so it folds,
+// with the spaces around it, into one space.
+const cell = (text: string): string =>
+  text.replace(/(\\*)\|/g, '$1$1\\|').replace(/\s*[\r\n]\s*/g, ' ')
 
 // A rule's row in that table: the rule, its written alerts, its kept rate (the
 // share of its alerts with a verdict that Claude kept), its example matches and
