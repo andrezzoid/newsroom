@@ -4,15 +4,17 @@
 # 22.18 or later.
 cd "$(dirname "$0")/.." || exit 2
 
-# Inside a Claude Code session, the session's own variables (CLAUDE*, CCR* and
-# AI_AGENT) turn hooks modules off for every claude it starts, so the plugin
-# test refuses to run and no commit gets past the hook. Unsetting any one of
-# them is not enough, so the plugin test runs with all of them unset, and runs
-# the mod's hooks wherever the gates run. CLAUDE_CONFIG_DIR stays: it is the
-# user's choice of settings, not the session's, and the plugin test reads them.
-# The other gates keep the whole environment: `env -i` would also drop the
-# proxy variables that npm ci needs.
-session=$(env | sed -nE '/^CLAUDE_CONFIG_DIR=/d
+# Inside a Claude Code session, the session's own variables turn hooks modules
+# off for every claude it starts, so the plugin test refuses to run and no
+# commit gets past the hook. On 2.1.351 CLAUDE_CODE_MCP_SERVE_CHILD alone does
+# it, but that name is Claude Code's to change, so the plugin test runs with
+# every CLAUDE*, CCR* and AI_AGENT variable unset, and runs the mod's hooks
+# wherever the gates run. CLAUDE_CONFIG_DIR stays: it is the user's choice of
+# settings, not the session's, and the plugin test reads them. The other gates
+# keep the whole environment: `env -i` would also drop the proxy variables that
+# npm ci needs. LC_ALL=C lets `.*` match any byte, so no part of a value can
+# reach the command line.
+session=$(env | LC_ALL=C sed -nE '/^CLAUDE_CONFIG_DIR=/d
   s/^((CLAUDE|CCR)[A-Za-z0-9_]*|AI_AGENT)=.*/-u \1/p')
 claude plugin validate . &&
   env $session claude plugin test mods/prose-lint &&
