@@ -6,11 +6,14 @@ cd "$(dirname "$0")/.." || exit 2
 
 # Inside a Claude Code session, the session's own variables (CLAUDE*, CCR* and
 # AI_AGENT) turn hooks modules off for every claude it starts, so the plugin
-# test refuses to run and no commit gets past the hook. No one of them does it
-# alone, so the plugin test runs with all of them unset, and runs the mod's
-# hooks wherever the gates run. The other gates keep the whole environment:
-# `env -i` would also drop the proxy variables that npm ci needs.
-session=$(env | sed -nE 's/^((CLAUDE|CCR)[A-Za-z0-9_]*|AI_AGENT)=.*/-u \1/p')
+# test refuses to run and no commit gets past the hook. Unsetting any one of
+# them is not enough, so the plugin test runs with all of them unset, and runs
+# the mod's hooks wherever the gates run. CLAUDE_CONFIG_DIR stays: it is the
+# user's choice of settings, not the session's, and the plugin test reads them.
+# The other gates keep the whole environment: `env -i` would also drop the
+# proxy variables that npm ci needs.
+session=$(env | sed -nE '/^CLAUDE_CONFIG_DIR=/d
+  s/^((CLAUDE|CCR)[A-Za-z0-9_]*|AI_AGENT)=.*/-u \1/p')
 claude plugin validate . &&
   env $session claude plugin test mods/prose-lint &&
   sh mods/prose-lint/vale/test.sh &&
