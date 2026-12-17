@@ -1390,6 +1390,41 @@ describe("Linear tickets", () => {
     });
     expect(d.comments.map((c) => c.body)).toEqual(["Claimed by local session s1 on mac."]);
   });
+
+  // GitHub Issues branches are slugs, so only a Linear branch can hold these.
+  describe("a branch name that a query string would cut", () => {
+    const onBranch = (branchName: string) => {
+      linearIssues = [linearIssue({ identifier: "ENG-1", description: "Repo: o/r", branchName })];
+    };
+    // The head= value of each pulls query, as sent, before any decoding.
+    const heads = () =>
+      ghCalls()
+        .map((c) => /^repos\/o\/r\/pulls\?(?:.*&)?head=([^&]*)/.exec(c.args[1] ?? "")?.[1])
+        .filter((h) => h !== undefined);
+
+    test("show asks for the pull requests of a branch with # in its name", async () => {
+      onBranch("fix#12");
+      expect((await run(["mission", "show", "ENG-1", "--json"])).code).toBe(0);
+      expect(heads()).toEqual(["o:fix%2312"]);
+    });
+
+    test("show asks for the pull requests of a branch with & in its name", async () => {
+      onBranch("a&b");
+      expect((await run(["mission", "show", "ENG-1", "--json"])).code).toBe(0);
+      expect(heads()).toEqual(["o:a%26b"]);
+    });
+
+    test("show is in babysit while a pull request from a branch with # in its name is open", async () => {
+      onBranch("fix#12");
+      routes({
+        ...current(),
+        "GET repos/o/r/pulls?head=o:fix%2312&state=open": [pull(7)],
+      });
+      const d = json<Mission>((await run(["mission", "show", "ENG-1", "--json"])).out);
+      expect(d.phase).toBe("babysit");
+      expect(d.openPrs).toEqual(["https://github.com/o/r/pull/7"]);
+    });
+  });
 });
 
 describe("GitHub Issues tickets", () => {
