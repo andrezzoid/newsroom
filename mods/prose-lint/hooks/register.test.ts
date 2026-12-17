@@ -398,6 +398,7 @@ test('a flagged Write adds its words and alerts to the day\'s stats', async ($, 
     configs: ['bundled rules'],
     words: { docs: 4 },
     rules: { 'AiTells.Adverb': { docs: { written: 1, fixed: 0, kept: 0 } } },
+    ruleConfigs: { 'AiTells.Adverb': ['bundled rules'] },
     fixEdits: 0,
     examples: { 'AiTells.Adverb': ['just'] },
   })
@@ -822,6 +823,92 @@ test("/prose-lint stats with a project counts only that project, and this sessio
   expect(ran.text).toContain('1,000 words · 10.0 alerts')
   expect(ran.text).not.toContain('Dash')
   expect(ran.text).not.toContain('This session')
+})
+
+// A day that ran two configs: a Write of notes.md, where the bundled rules
+// raise Newsroom.EmDashes, then one of docs/guide.md, where the project's
+// docs/.vale.ini raises Newsroom.Passive. Ends at noon the next day, once a
+// session's start has folded the day's record, as most days the stats read
+// are. Each Write adds 600 words, so the coach has enough to go on.
+const twoConfigDay = async ($: Engine, on: On) => {
+  const clock = mock.clock(on, { now: NOON })
+  const store = storeIn(on)
+  on('session.root', () => ({ value: '/work/newsroom' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', (_, e) => (e.path === '/work/newsroom/docs/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.read', () => ({ value: 'word '.repeat(600) }))
+  on('process.run', (_, e) => {
+    if (e.argv.at(-1) === '/work/newsroom/docs/guide.md') return vale([{ ...alert(1, 'was written'), Check: 'Newsroom.Passive' }])
+    return isBundled(e.argv) ? vale([{ ...alert(1, '—'), Check: 'Newsroom.EmDashes' }]) : noConfig
+  })
+  on('tool.call', { tool: 'Write' }, (_, e) => created(e.file_path)())
+  on('command.register', () => ({ deny: 'not in this test' }))
+  on('session.start', () => ({ cwd: '/work/newsroom' }))
+
+  await $.tool.call({ tool: 'Write', file_path: '/work/newsroom/notes.md', content: '...' })
+  await $.tool.call({ tool: 'Write', file_path: '/work/newsroom/docs/guide.md', content: '...' })
+  await clock.set(NOON + 24 * 60 * 60 * 1000)
+  await $.session.start({ cwd: '/work/newsroom', surface: 'terminal', isInteractive: true }).catch(() => {})
+  // The mod drops a failed fold, so a test can't tell one from its output.
+  expect([...store.keys()]).toEqual(['stats/2026-10-09/newsroom'])
+}
+
+test('/prose-lint stats names only the bundled rules for a rule they raised, on a day a project config ran too', async ($, on) => {
+  await twoConfigDay($, on)
+
+  const ran = await $.command.run(stats('stats'))
+
+  expect(ran.text).toContain('| Newsroom.EmDashes | 1 | – | "—" | bundled rules |')
+})
+
+test('/prose-lint stats names only the project config for a rule it raised, on a day the bundled rules ran too', async ($, on) => {
+  await twoConfigDay($, on)
+
+  const ran = await $.command.run(stats('stats'))
+
+  expect(ran.text).toContain('| Newsroom.Passive | 1 | – | "was written" | /work/newsroom/docs/.vale.ini |')
+})
+
+// The last cell of each rule's row, by rule.
+const configCells = (table: string | undefined) =>
+  Object.fromEntries([...(table ?? '').matchAll(/^\| (Newsroom\.\w+) \|.* \| (.*) \|$/gm)].map(([, rule, config]) => [rule, config]))
+
+test('/prose-lint coach names the same config for each rule as /prose-lint stats, on a day two configs ran', async ($, on) => {
+  await twoConfigDay($, on)
+
+  const coached = await $.command.run(stats('coach'))
+  const listed = await $.command.run(stats('stats'))
+
+  expect(configCells(coached.text)).toEqual({
+    'Newsroom.EmDashes': 'bundled rules',
+    'Newsroom.Passive': '/work/newsroom/docs/.vale.ini',
+  })
+  expect(configCells(listed.text)).toEqual(configCells(coached.text))
+})
+
+test('/prose-lint stats shows every config of the day on each rule of a record stored before rules kept their own', async ($, on) => {
+  storeIn(
+    on,
+    new Map([
+      [
+        'stats/2026-10-08/newsroom',
+        {
+          configs: ['bundled rules', '/repo/.vale.ini'],
+          words: { docs: 1000 },
+          rules: { 'Newsroom.EmDashes': { docs: { written: 3, fixed: 3, kept: 0 } } },
+          fixEdits: 0,
+          examples: { 'Newsroom.EmDashes': ['—'] },
+        },
+      ],
+    ]),
+  )
+  mock.clock(on, { now: NOON })
+  on('session.id', () => ({ value: 's1' }))
+
+  const ran = await $.command.run(stats('stats'))
+
+  expect(ran.text).toContain('| Newsroom.EmDashes | 3 | 0% | "—" | bundled rules, /repo/.vale.ini |')
 })
 
 const counts = (written: number, fixed: number, kept: number) => ({ docs: { written, fixed, kept } })
