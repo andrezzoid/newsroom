@@ -9,13 +9,13 @@
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { before, describe, test } from "node:test";
 import { expect } from "./expect.ts";
 
 // Every spec but this one, or each child run would start this file again.
 const specs = readdirSync(import.meta.dirname)
-  .filter((name) => name.endsWith(".spec.ts") && name !== "git-config.spec.ts")
+  .filter((name) => name.endsWith(".spec.ts") && name !== basename(import.meta.filename))
   .map((name) => join(import.meta.dirname, name));
 
 // A child test run of every spec under home as HOME, resolving to its TAP
