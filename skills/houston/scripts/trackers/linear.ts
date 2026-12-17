@@ -382,8 +382,8 @@ export class LinearTracker implements Tracker {
     await linear(CREATE_COMMENT, { issueId: i.id, body });
   }
 
-  async create(from: Ticket, title: string, body: string): Promise<string> {
-    const i = await this.node(from.id);
+  async create(from: string, title: string, body: string): Promise<string> {
+    const i = await this.node(from);
     const d = await linear<{ issueCreate: { issue: { identifier: string } } }>(CREATE_ISSUE, {
       input: { teamId: i.team.id, title, description: body },
     });

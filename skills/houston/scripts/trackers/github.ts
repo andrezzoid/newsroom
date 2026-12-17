@@ -216,14 +216,20 @@ export class GithubTracker implements Tracker {
     return out;
   }
 
+  // An issue or a pull request, as the issues route serves both.
+  private issue(repo: string, number: number): GhIssue {
+    try {
+      return api<GhIssue>(`repos/${repo}/issues/${number}`);
+    } catch (e) {
+      throw /HTTP 404\b/.test((e as Error).message)
+        ? new NotFound(`no GitHub issue or pull request ${repo}#${number}`)
+        : e;
+    }
+  }
+
   async get(id: string): Promise<{ ticket: Ticket; comments: TicketComment[] }> {
     const { repo, number } = parseId(id);
-    let issue: GhIssue;
-    try {
-      issue = api<GhIssue>(`repos/${repo}/issues/${number}`);
-    } catch (e) {
-      throw /HTTP 404\b/.test((e as Error).message) ? new NotFound(`no GitHub issue ${id}`) : e;
-    }
+    const issue = this.issue(repo, number);
     if (issue.pull_request) throw new NotFound(`${id} is a pull request, not an issue`);
     const ticket = this.full(repo, issue);
     ticket.prs = closing(paginate<GhPull>(`repos/${repo}/pulls?state=open`), ticket.id);
@@ -253,8 +259,11 @@ export class GithubTracker implements Tracker {
     api(`repos/${repo}/issues/${number}/comments`, { method: "POST", body: { body } });
   }
 
-  async create(from: Ticket, title: string, body: string): Promise<string> {
-    const { repo } = parseId(from.id);
+  // Reads `from` on the issues route, which serves pull requests too, so
+  // either one is a source; get() is the read that refuses a pull request.
+  async create(from: string, title: string, body: string): Promise<string> {
+    const { repo, number } = parseId(from);
+    this.issue(repo, number);
     return `${repo}#${api<GhIssue>(`repos/${repo}/issues`, { method: "POST", body: { title, body } }).number}`;
   }
 
