@@ -48,7 +48,7 @@ What drives the breakdown, in rough order of force:
 - **Verification cost.** Do not bundle a ticket whose acceptance takes forty minutes of evals with three cheap ones. The wait then dominates all four.
 - **Irreversibility.** Schema and wide-refactor work keeps its own sequence, which overrides vertical slicing.
 
-Work the conversation uncovered but nobody shaped is a **followup**. List the followups after the breakdown in step 5.
+Work the conversation uncovered but nobody shaped is a **follow-up**. List the follow-ups after the breakdown in step 5.
 
 ### 4. Draft vertical slices
 
@@ -76,7 +76,7 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 - **Criteria**: the acceptance criteria previously defined
 
-Also propose followups as a numbered list as well. For each, show a title, a concise description and why it is needed.
+Also propose follow-ups as a numbered list as well. For each, show a title, a concise description and why it is needed.
 
 Ask the user:
 
@@ -97,6 +97,6 @@ Call the Skill tool with "protocol-plan" and write each approved ticket in its t
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
-File each followup as an issue for triage, with its title and its one line of what and why.
+File each follow-up as an issue for triage, with its title and its one line of what and why.
 
 Do NOT close or modify any parent issue.

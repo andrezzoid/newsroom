@@ -9,7 +9,7 @@ Done means every acceptance criterion has deterministic proof, every gate the re
 
 # Ground rules
 
-- Keep the solution to what the acceptance criteria need. Anything else you find is a followup.
+- Keep the solution to what the acceptance criteria need. Anything else you find is a follow-up.
 - Circuit breaker: when you've gone back to the same step three times, hand back.
 
 # Process 
@@ -22,7 +22,7 @@ Done means every acceptance criterion has deterministic proof, every gate the re
 
 4. Quote each acceptance criterion and state the observation that would falsify it. When there are none, or one has no such observation, hand back: vague acceptance criteria are a shaping problem.
 
-5. Create `<id-or-slug>.md` in your scratchpad or temp folder for working notes. At the end of each step, add what the debrief will need: deviations from the plan, decisions, followups and open loops. It is yours, it is disposable, and it only has to survive the session.
+5. Create `<id-or-slug>.md` in your scratchpad or temp folder for working notes. At the end of each step, add what the debrief will need: deviations from the plan, decisions, follow-ups and open loops. It is yours, it is disposable, and it only has to survive the session.
 
 6. Call the Skill tool with "tdd". Each acceptance criterion gets one acceptance test that proves it, at the layer and seam the plan agrees on, or else where its falsifying observation shows. Add other tests only to drive a bug fix. An acceptance test proves its criterion only while it asserts what the criterion says and goes red when you remove its "when" step, so weakening it fails the criterion. Done when every acceptance test passes.
 

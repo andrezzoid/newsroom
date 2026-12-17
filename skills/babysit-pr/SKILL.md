@@ -7,7 +7,7 @@ Keep the pull request mergeable until someone merges or closes it. Mergeable mea
 
 # Process
 
-Work the steps in order. A fix at a later step might get undone by an earlier one. Call the Skill tool with "protocol-dispositions" and give every finding a disposition. Keep each fix to what its finding needs: anything else is a followup. Keep `<pr-number>.md` in your scratchpad or temp folder for working notes: the followups, deviations and judgment calls the debrief needs. It only has to survive the session.
+Work the steps in order. A fix at a later step might get undone by an earlier one. Call the Skill tool with "protocol-dispositions" and give every finding a disposition. Keep each fix to what its finding needs: anything else is a follow-up. Keep `<pr-number>.md` in your scratchpad or temp folder for working notes: the follow-ups, deviations and judgment calls the debrief needs. It only has to survive the session.
 
 1. Read the pull request's state: its conflicts, threads and checks.
 
