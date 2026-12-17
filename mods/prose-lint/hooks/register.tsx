@@ -405,7 +405,15 @@ const parse = (
     try {
       reason = (JSON.parse(run.stderr) as { Text?: string }).Text ?? reason
     } catch {}
-    const hint = configLabel === BUNDLED ? '' : ` (${configLabel}: does it need \`vale sync\`?)`
+    // A project config runs with --no-global, which also leaves out the
+    // user's styles folder: a config with no StylesPath of its own then
+    // finds none of its styles.
+    const hint =
+      configLabel === BUNDLED
+        ? ''
+        : configArgs.includes('--no-global')
+          ? ` (${configLabel} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`
+          : ` (${configLabel}: does it need \`vale sync\`?)`
     $.ui.toast(`prose-lint: vale failed: ${reason.slice(0, 160)}${hint}`)
     return undefined
   }

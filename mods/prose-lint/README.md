@@ -56,7 +56,7 @@ The plugin uses the first config it finds:
 
 `vale/styles/Newsroom/NOTICE` names the package each rule comes from. Words in `vale/styles/config/vocabularies/Newsroom/accept.txt`, such as "leverage", don't raise `AIVocabulary`, `Adverbs`, `Copulatives` or `Passive`. The bundled rules need Vale 3.18 or later: older versions read the `*.test.yml` files beside the rules as rules and fail.
 
-The transcript row and Claude's note name the config that ran. A project's styles are the project's to download: run `vale sync` in the repo if Vale reports them missing.
+The transcript row and Claude's note name the config that ran. A project config runs without your global config and its styles folder, so it needs a `StylesPath` of its own. A project's styles are the project's to download: run `vale sync` in the repo if Vale reports them missing.
 
 To keep the bundled rules and add your own, copy `vale/.vale.ini` and its `styles` folder into your repo and edit from there.
 

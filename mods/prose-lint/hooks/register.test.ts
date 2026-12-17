@@ -244,6 +244,21 @@ test('/prose-lint on a file in a project with its own config runs Vale with --no
   expect(ran.text).toContain('/repo/.vale.ini')
 })
 
+test("a project config whose styles sit only in the user's styles folder toasts that it needs a StylesPath of its own", async ($, on) => {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => (toasts.push(e.text), { value: undefined }))
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  // What Vale 3.24 reports when --no-global leaves out the user's styles folder.
+  on('process.run', () => failure("Style 'Google' isn't on the StylesPath ().", 'E201'))
+
+  await writeNotes($, on)
+
+  expect(toasts).toEqual([
+    "prose-lint: vale failed: Style 'Google' isn't on the StylesPath (). (/repo/.vale.ini runs without your global config: does it need its own StylesPath, or `vale sync`?)",
+  ])
+})
+
 test("a Write in a folder with no project config gets the user config's alerts", async ($, on) => {
   configs(on, { project: false, user: true })
 
