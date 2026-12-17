@@ -86,6 +86,40 @@ error, `y` warning, `b` suggestion) and `-` under struck-through ones.
 | `--shot NAME` | saves the screen |
 | `--timeout SECS` | timeout for the waits after it |
 
+## Run from empty stats
+
+`--plugin-dir` keeps its own stats, apart from the installed copy's, so test
+runs never count in your `/prose-lint stats`. Every copy run that way shares
+them, whatever its folder: the store is
+`~/.claude/plugins/store/prose-lint_inline-<hash>.json`, keyed by the `name` in
+the copy's `plugin.json` plus `inline`, which stands for `--plugin-dir`.
+
+`CLAUDE_CODE_PLUGIN_CACHE_DIR` moves the plugins folder, and the store in it,
+while your login stays. Point it at an empty folder, and set it and `REPO` again
+in every new shell: with a wrong `--plugin-dir` path, Claude Code runs the
+installed copy and says nothing.
+
+```bash
+export CLAUDE_CODE_PLUGIN_CACHE_DIR="$TMPDIR/pl-plugins"
+rm -rf "$CLAUDE_CODE_PLUGIN_CACHE_DIR"
+claude -p --plugin-dir "$REPO/mods/prose-lint" "/prose-lint stats"
+```
+
+It prints `no stats for all projects in the last 30 days yet`. Run the Write
+above, then the stats again, and they count its 10 words. The Write leaves a
+`prose-lint_inline-…` file in `$CLAUDE_CODE_PLUGIN_CACHE_DIR/store`; any other
+`prose-lint_…` file there means the installed copy ran.
+
+A driver call that starts with the variable stays sandboxed (see Gotchas), so
+run `rm -rf /tmp/pl-plugins` first and pass the folder in `--claude-args`:
+
+```bash
+python3 .claude/skills/run-newsroom/driver.py \
+  --cwd /tmp/pl-stats --claude-args "--settings '{\"env\":{\"CLAUDE_CODE_PLUGIN_CACHE_DIR\":\"/tmp/pl-plugins\"}}'" \
+  --timeout 30 --idle 3 --keys Down --keys Enter --idle 3 \
+  --send "/prose-lint stats" --wait "no stats for all projects" --shot stats
+```
+
 ## Run (human path)
 
 ```bash
@@ -113,11 +147,9 @@ Both pass: validate warns that `plugin.json` has no `version`.
   `/var/folders/…/T/`, not the sandbox's, so give `--cwd` a literal `/tmp/…`
   path and the shots land where you look for them. The headless path works in
   the sandbox once it allows `api.anthropic.com`.
-- **`--plugin-dir` keeps its own stats.** It stores them in
-  `~/.claude/plugins/store/prose-lint_inline-<hash>.json`, keyed by the
-  folder's name, apart from the installed copy's store, so test runs never
-  count in your `/prose-lint stats`. Inside the sandbox it stores none: the
-  write fails and the mod drops the failure.
+- **The sandbox drops stats** unless the plugins folder has moved ("Run from
+  empty stats"): the write to `~/.claude/plugins/store` fails, and the mod
+  drops the failure.
 - **The trust dialog defaults to "No, exit".** A fresh folder opens on it, and
   Enter alone quits; the driver shows `claude exited` right after the first
   `--send`. Press Down first.
@@ -137,4 +169,5 @@ Both pass: validate warns that `plugin.json` has no `version`.
 - **`error creating /private/tmp/tmux-501/default (Operation not permitted)`**:
   the same sandbox, for tmux. Use the driver outside it.
 - **`Not logged in · Please run /login`**: `CLAUDE_CONFIG_DIR` points at an
-  empty folder. Unset it; the separate stats store already isolates test runs.
+  empty folder. Unset it; "Run from empty stats" gives a clean store and keeps
+  the login.
