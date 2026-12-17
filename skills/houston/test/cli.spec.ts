@@ -35,6 +35,13 @@ for (const name of spawnSync("git", ["rev-parse", "--local-env-vars"], { encodin
   delete process.env[name];
 }
 
+// The developer's global or system git config may sign every commit, through
+// 1Password say, and then each throwaway commit these tests make would ask the
+// signer, stalling the gates while it is locked. So git, here and in every CLI
+// these tests start, reads neither: the commits set the name and email they need.
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const CLI = join(import.meta.dirname, "..", "scripts", "cli.ts");
 const FAKE_GH = join(import.meta.dirname, "fake-gh.ts");
 // The pr open suite's title, which the GIT_INDEX_FILE test reruns by name.
