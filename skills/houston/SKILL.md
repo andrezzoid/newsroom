@@ -66,6 +66,7 @@ Run each step's skill. Call the Skill tool with it, or, for a skill only the use
 
 - **Claim:** `houston mission start <ID>`, with `--take-over` when the request carried it. Exit 3 means it isn't yours to build: say why and stop.
 - **Pull request:** open it with `houston pr open --ticket <ticket or issue ID> --title <title> --body-file <file>`, with the body the "pr" skill wrote. It pushes the branch and ends the body with the ticket's closing line, which the merge check and the tracker read. Without a ticket, the same command works without `--ticket`.
+- **A change to a pull request's title or body:** `gh pr edit <PR> --title <title> --body-file <file>`. Keep the ticket's closing line at the end of the new body: `gh` replaces the whole body, and without that line the ticket stays open after the merge.
 - **Hand-back:** post the report with `houston mission hold <ID> --body-file <report>` before the pull request opens, and `houston pr report <PR> --body-file <report>` after. A hand-back on a pull request turns it into a draft: once the user answers and the work goes on, mark it ready again with `gh pr ready <PR>`, or it can't merge.
 - **Debrief:** post it on the pull request with `houston pr report <PR> --body-file <report>`.
 - **A plan change the user agreed:** `houston mission revise <ID> --body-file <report>`, with a `Revised ·` title.

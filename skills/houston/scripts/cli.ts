@@ -143,10 +143,11 @@ async function fromEach<T>(trackers: Tracker[], ask: (t: Tracker) => Promise<T[]
 
 const openTickets = (repo: string | null) => fromEach(trackersFor(repo), (t) => t.open());
 
-// The text of a report or reply, from --body-file or --body.
+// The text a command posts. It only comes from a file, because prose-lint
+// lints the file that --body-file names before the command runs.
 function bodyArg(a: Args): string {
   const file = str(a.flags["body-file"]);
-  const body = (file ? readFileSync(file, "utf8") : (str(a.flags.body) ?? "")).trim();
+  const body = file ? readFileSync(file, "utf8").trim() : "";
   if (!body) throw new Usage();
   return body;
 }
@@ -912,17 +913,17 @@ const COMMANDS: Record<string, Command> = {
     run: missionStart,
   },
   "mission followup": {
-    usage: "mission followup --from <ID> [--repo o/r] --title T (--body TEXT | --body-file F)",
+    usage: "mission followup --from <ID> [--repo o/r] --title T --body-file F",
     about: "file a follow-up beside the ticket or pull request, unlabelled, for triage",
     run: missionFollowup,
   },
   "mission revise": {
-    usage: "mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)",
+    usage: "mission revise <ID> [--repo o/r] --body-file F",
     about: 'post a "Revised ·" report, which joins the plan',
     run: missionRevise,
   },
   "mission hold": {
-    usage: "mission hold <ID> [--repo o/r] (--body TEXT | --body-file F)",
+    usage: "mission hold <ID> [--repo o/r] --body-file F",
     about: `hand it back: post a "Handed back ·" report and relabel it ${HUMAN_LABEL}`,
     run: missionHold,
   },
@@ -937,7 +938,7 @@ const COMMANDS: Record<string, Command> = {
     run: prWatch,
   },
   "pr reply": {
-    usage: "pr reply [PR] [--repo o/r] --comment ID (--body TEXT | --body-file F) [--resolve]",
+    usage: "pr reply [PR] [--repo o/r] --comment ID --body-file F [--resolve]",
     about:
       "reply in a review comment's thread, with the Claude Code footer; --resolve also resolves the thread",
     run: prReply,
@@ -948,13 +949,13 @@ const COMMANDS: Record<string, Command> = {
     run: prResolve,
   },
   "pr open": {
-    usage: "pr open [--ticket <ticket or issue ID>] --title T (--body TEXT | --body-file F)",
+    usage: "pr open [--ticket <ticket or issue ID>] --title T --body-file F",
     about:
       "push the branch and open a pull request to the default branch; --ticket ends the body with the ticket's closes line",
     run: prOpen,
   },
   "pr report": {
-    usage: "pr report [PR] [--repo o/r] (--body TEXT | --body-file F)",
+    usage: "pr report [PR] [--repo o/r] --body-file F",
     about: "post a report on the pull request; a hand-back turns it into a draft",
     run: prReport,
   },

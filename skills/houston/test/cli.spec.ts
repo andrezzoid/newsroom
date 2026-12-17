@@ -261,6 +261,14 @@ type Stats = {
 type PrStatus = { mergeableState: string; unresolvedThreads: number | null; blockers: string[] };
 const json = <T>(out: string) => JSON.parse(out) as T;
 
+// The path of a file holding the text, for --body-file. Each call overwrites
+// the last one's file.
+function bodyFile(text: string): string {
+  const path = join(dir, "body.md");
+  writeFileSync(path, text);
+  return path;
+}
+
 const ops = (op: string) => linearCalls.filter((c) => c.op === op).map((c) => c.variables);
 
 // Async on purpose: the mock Linear answers from this same process. Runs in
@@ -648,8 +656,8 @@ describe("pr reply and resolve", () => {
       "o/r",
       "--comment",
       "55",
-      "--body",
-      "Rejected: no caller passes null.",
+      "--body-file",
+      bodyFile("Rejected: no caller passes null."),
       "--resolve",
     ]);
     expect(r.err).toBe("");
@@ -702,8 +710,8 @@ describe("pr reply and resolve", () => {
       "7",
       "--repo",
       "o/r",
-      "--body",
-      "## Done · kept the old endpoint\n\n**Why:** x",
+      "--body-file",
+      bodyFile("## Done · kept the old endpoint\n\n**Why:** x"),
     ]);
     expect(plain.err).toBe("");
     expect(sent("POST", "repos/o/r/issues/7/comments")).toEqual([
@@ -716,8 +724,8 @@ describe("pr reply and resolve", () => {
       "7",
       "--repo",
       "o/r",
-      "--body",
-      "## Handed back · the iOS layout\n\n**Needs you:** check it on a phone",
+      "--body-file",
+      bodyFile("## Handed back · the iOS layout\n\n**Needs you:** check it on a phone"),
     ]);
     expect(needs.out).toContain("turned it into a draft");
     expect(graphqlCalls().find((c) => c.includes("convertPullRequestToDraft"))).toContain(
@@ -736,8 +744,8 @@ describe("pr reply and resolve", () => {
       "7",
       "--repo",
       "o/r",
-      "--body",
-      "**Done · the export skips archived rows**\n\n**Proof:** x",
+      "--body-file",
+      bodyFile("**Done · the export skips archived rows**\n\n**Proof:** x"),
     ]);
     expect(done.err).toBe("");
     expect(sent("POST", "repos/o/r/issues/7/comments")).toEqual([
@@ -758,8 +766,8 @@ describe("pr reply and resolve", () => {
         "7",
         "--repo",
         "o/r",
-        "--body",
-        "## Done · the export skips archived rows\n\n**Needs you:** nothing",
+        "--body-file",
+        bodyFile("## Done · the export skips archived rows\n\n**Needs you:** nothing"),
       ],
       { CLAUDE_CODE_REMOTE: "true" },
     );
@@ -782,8 +790,8 @@ describe("pr reply and resolve", () => {
         "7",
         "--repo",
         "o/r",
-        "--body",
-        "## Handed back · x\n\n**Needs you:** pick one",
+        "--body-file",
+        bodyFile("## Handed back · x\n\n**Needs you:** pick one"),
       ],
       { CLAUDE_CODE_REMOTE: "true" },
     );
@@ -806,8 +814,8 @@ describe("pr reply and resolve", () => {
         "7",
         "--repo",
         "o/r",
-        "--body",
-        "## Handed back · the reviewer disputes acceptance line 2",
+        "--body-file",
+        bodyFile("## Handed back · the reviewer disputes acceptance line 2"),
       ],
       { CLAUDE_CODE_REMOTE: "true" },
     );
@@ -819,16 +827,20 @@ describe("pr reply and resolve", () => {
 
   test("report takes only a pull request's kinds of report", async () => {
     expect(
-      (await run(["pr", "report", "7", "--repo", "o/r", "--body", "## Revised · x"])).err,
+      (await run(["pr", "report", "7", "--repo", "o/r", "--body-file", bodyFile("## Revised · x")]))
+        .err,
     ).toContain("goes on the ticket");
     expect(
-      (await run(["pr", "report", "7", "--repo", "o/r", "--body", "Some thoughts"])).code,
+      (await run(["pr", "report", "7", "--repo", "o/r", "--body-file", bodyFile("Some thoughts")]))
+        .code,
     ).toBe(64);
     expect(ghCalls().some((c) => c.args.includes("POST"))).toBe(false);
   });
 
   test("reply needs a comment and a body", async () => {
-    expect((await run(["pr", "reply", "7", "--repo", "o/r", "--body", "x"])).code).toBe(64);
+    expect(
+      (await run(["pr", "reply", "7", "--repo", "o/r", "--body-file", bodyFile("x")])).code,
+    ).toBe(64);
     expect((await run(["pr", "reply", "7", "--repo", "o/r", "--comment", "55"])).code).toBe(64);
   });
 });
@@ -836,12 +848,6 @@ describe("pr reply and resolve", () => {
 describe(PR_OPEN, () => {
   const PR = { number: 41, html_url: "https://github.com/o/r/pull/41" };
   const opened = () => sent("POST", "repos/o/r/pulls");
-  const bodyFile = (text: string) => {
-    const path = join(dir, "body.md");
-    writeFileSync(path, text);
-    return path;
-  };
-
   // A clone on branch feature with one commit. Its pushes land in a local bare
   // repository instead of GitHub, and its pre-push hook logs each push to the
   // fake gh's call log, so a test sees whether the push came before the pull
@@ -893,7 +899,14 @@ describe(PR_OPEN, () => {
   });
 
   test("without --title, exits 64 with the usage", async () => {
-    const r = await run(["pr", "open", "--body", "Does it."], {}, branch());
+    const r = await run(["pr", "open", "--body-file", bodyFile("Does it.")], {}, branch());
+    expect(r.code).toBe(64);
+    expect(r.err).toContain("usage: houston pr open");
+    expect(pushedOrOpened()).toEqual([]);
+  });
+
+  test("refuses text in --body, which the lint of a body file never sees, before it pushes or opens anything", async () => {
+    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, branch());
     expect(r.code).toBe(64);
     expect(r.err).toContain("usage: houston pr open");
     expect(pushedOrOpened()).toEqual([]);
@@ -903,7 +916,7 @@ describe(PR_OPEN, () => {
     const path = branch();
     for (const ticket of [["--ticket"], ["--ticket", ""]]) {
       const r = await run(
-        ["pr", "open", ...ticket, "--title", "Do it", "--body", "Does it."],
+        ["pr", "open", ...ticket, "--title", "Do it", "--body-file", bodyFile("Does it.")],
         {},
         path,
       );
@@ -916,14 +929,18 @@ describe(PR_OPEN, () => {
   test("refuses to open from the default branch before it pushes anything", async () => {
     const path = branch();
     spawnSync("git", ["-C", path, "checkout", "-q", "-b", "trunk"]);
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, path);
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")],
+      {},
+      path,
+    );
     expect(r.code).toBe(1);
     expect(r.err).toContain("feature branch");
     expect(pushedOrOpened()).toEqual([]);
   });
 
   test("outside a clone, says to run inside one", async () => {
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."]);
+    const r = await run(["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")]);
     expect(r.code).toBe(64);
     expect(r.err).toBe("cannot tell which repository: run inside a clone\n");
   });
@@ -949,7 +966,7 @@ describe(PR_OPEN, () => {
 
   test("with --ticket, ends a body that doesn't close the ticket with its closes line", async () => {
     const r = await run(
-      ["pr", "open", "--ticket", "ENG-1", "--title", "Do it", "--body", "Does it."],
+      ["pr", "open", "--ticket", "ENG-1", "--title", "Do it", "--body-file", bodyFile("Does it.")],
       {},
       branch(),
     );
@@ -959,7 +976,16 @@ describe(PR_OPEN, () => {
 
   test("with --ticket, sends a body that already closes the ticket unchanged", async () => {
     const r = await run(
-      ["pr", "open", "--ticket", "eng-1", "--title", "Do it", "--body", "Does it.\n\nFixes eng-1"],
+      [
+        "pr",
+        "open",
+        "--ticket",
+        "eng-1",
+        "--title",
+        "Do it",
+        "--body-file",
+        bodyFile("Does it.\n\nFixes eng-1"),
+      ],
       {},
       branch(),
     );
@@ -970,7 +996,7 @@ describe(PR_OPEN, () => {
   test("with a GitHub --ticket in the same repository, ends the body with Closes #12", async () => {
     routes({ ...current(), ...issue("o/r") });
     const r = await run(
-      ["pr", "open", "--ticket", "#12", "--title", "Do it", "--body", "Does it."],
+      ["pr", "open", "--ticket", "#12", "--title", "Do it", "--body-file", bodyFile("Does it.")],
       {},
       branch(),
     );
@@ -993,7 +1019,16 @@ describe(PR_OPEN, () => {
   test("refuses a GitHub --ticket from another repository before it pushes or opens anything", async () => {
     routes({ ...current(), ...issue("other/x") });
     const r = await run(
-      ["pr", "open", "--ticket", "other/x#12", "--title", "Do it", "--body", "Does it."],
+      [
+        "pr",
+        "open",
+        "--ticket",
+        "other/x#12",
+        "--title",
+        "Do it",
+        "--body-file",
+        bodyFile("Does it."),
+      ],
       {},
       branch(),
     );
@@ -1006,7 +1041,7 @@ describe(PR_OPEN, () => {
   test("refuses a Linear --ticket whose repository is another one before it pushes or opens anything", async () => {
     linearIssues = [linearIssue({ identifier: "ENG-1" })];
     const r = await run(
-      ["pr", "open", "--ticket", "ENG-1", "--title", "Do it", "--body", "Does it."],
+      ["pr", "open", "--ticket", "ENG-1", "--title", "Do it", "--body-file", bodyFile("Does it.")],
       {},
       branch(),
     );
@@ -1017,7 +1052,11 @@ describe(PR_OPEN, () => {
   });
 
   test("pushes a branch the remote lacks before it opens the pull request", async () => {
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, branch());
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")],
+      {},
+      branch(),
+    );
     expect(r.err).toBe("");
     const steps = ghCalls()
       .map((c) => c.args.join(" "))
@@ -1029,7 +1068,11 @@ describe(PR_OPEN, () => {
     const path = branch();
     spawnSync("git", ["-C", path, "push", "-q", "-u", "origin", "feature"]);
     rmSync(join(dir, "calls.jsonl"));
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, path);
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")],
+      {},
+      path,
+    );
     expect(r.err).toBe("");
     expect(opened()).toHaveLength(1);
     expect(ghCalls().filter((c) => c.args[0] === "git push")).toEqual([]);
@@ -1040,7 +1083,11 @@ describe(PR_OPEN, () => {
     spawnSync("git", ["-C", path, "push", "-q", "-u", "origin", "feature"]);
     spawnSync("git", ["-C", join(dir, "origin.git"), "update-ref", "-d", "refs/heads/feature"]);
     rmSync(join(dir, "calls.jsonl"));
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, path);
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")],
+      {},
+      path,
+    );
     expect(r.err).toBe("");
     expect(ghCalls().filter((c) => c.args[0] === "git push")).toHaveLength(1);
     expect(opened()).toHaveLength(1);
@@ -1051,7 +1098,11 @@ describe(PR_OPEN, () => {
     spawnSync("git", ["-C", path, "branch", "-m", "feature", "tmp"]);
     spawnSync("git", ["-C", path, "update-ref", "refs/heads/--dry-run", "HEAD"]);
     spawnSync("git", ["-C", path, "symbolic-ref", "HEAD", "refs/heads/--dry-run"]);
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, path);
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")],
+      {},
+      path,
+    );
     expect(r.err).toBe("");
     expect(
       spawnSync("git", ["-C", join(dir, "origin.git"), "for-each-ref", "--format=%(refname)"], {
@@ -1062,13 +1113,26 @@ describe(PR_OPEN, () => {
   });
 
   test("prints the pull request's number and URL once it opens", async () => {
-    const r = await run(["pr", "open", "--title", "Do it", "--body", "Does it."], {}, branch());
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", bodyFile("Does it.")],
+      {},
+      branch(),
+    );
     expect(r.out).toBe("opened #41 https://github.com/o/r/pull/41\n");
   });
 
   test("a ticket that can't be read fails the command before it pushes or opens anything", async () => {
     const r = await run(
-      ["pr", "open", "--ticket", "ENG-404", "--title", "Do it", "--body", "Does it."],
+      [
+        "pr",
+        "open",
+        "--ticket",
+        "ENG-404",
+        "--title",
+        "Do it",
+        "--body-file",
+        bodyFile("Does it."),
+      ],
       {},
       branch(),
     );
@@ -1341,7 +1405,15 @@ describe("Linear tickets", () => {
     const wrong = file("wrong.md", "## Revised · drop the export");
     expect((await run(["mission", "hold", "ENG-1", "--body-file", wrong])).code).toBe(64);
     expect(
-      (await run(["mission", "revise", "ENG-1", "--body", "Revised the plan, see thread"])).code,
+      (
+        await run([
+          "mission",
+          "revise",
+          "ENG-1",
+          "--body-file",
+          bodyFile("Revised the plan, see thread"),
+        ])
+      ).code,
     ).toBe(64);
     expect(ops("HoustonComment")).toEqual([]);
   });
@@ -1367,8 +1439,8 @@ describe("Linear tickets", () => {
       "ENG-1",
       "--title",
       "Drop the dead flag",
-      "--body",
-      "No caller reads it.",
+      "--body-file",
+      bodyFile("No caller reads it."),
     ]);
     expect(r.err).toBe("");
     expect(r.out).toContain("filed ENG-50, a follow-up of ENG-1");
@@ -1381,7 +1453,9 @@ describe("Linear tickets", () => {
         },
       },
     ]);
-    expect((await run(["mission", "followup", "--from", "ENG-1", "--body", "x"])).code).toBe(64);
+    expect(
+      (await run(["mission", "followup", "--from", "ENG-1", "--body-file", bodyFile("x")])).code,
+    ).toBe(64);
   });
 
   test("show names the phase, the open pull requests and the claim", async () => {
@@ -1977,8 +2051,8 @@ describe("GitHub Issues tickets", () => {
         "o/r#12",
         "--title",
         "Drop the dead flag",
-        "--body",
-        "No caller reads it.",
+        "--body-file",
+        bodyFile("No caller reads it."),
       ],
       gh,
     );
@@ -2004,8 +2078,8 @@ describe("GitHub Issues tickets", () => {
           "o/r#40",
           "--title",
           "Rename it",
-          "--body",
-          "Found in review.",
+          "--body-file",
+          bodyFile("Found in review."),
         ],
         gh,
       );
@@ -2427,7 +2501,6 @@ test("a flag the help gives no value takes none, and one it gives a value needs 
     ["mission next", "max"],
     ["mission followup", "from"],
     ["mission followup", "title"],
-    ["mission followup", "body"],
     ["mission followup", "body-file"],
     ["pr reply", "comment"],
     ["pr watch", "interval"],
@@ -2442,11 +2515,9 @@ test("a flag the help gives no value takes none, and one it gives a value needs 
 test("a wrong call prints its own command's usage line from the help", async () => {
   const r = await run(["mission", "revise", "ENG-1"]);
   expect(r.code).toBe(64);
-  expect(r.err).toBe(
-    "usage: houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)\n",
-  );
+  expect(r.err).toBe("usage: houston mission revise <ID> [--repo o/r] --body-file F\n");
   expect((await run(["--help"])).out).toContain(
-    "houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)",
+    "houston mission revise <ID> [--repo o/r] --body-file F",
   );
 });
 
