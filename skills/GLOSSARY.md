@@ -97,12 +97,12 @@ A claim that something is wrong, from a reviewer, a pull request comment or a fa
 _Avoid_: Issue, problem, comment
 
 **Disposition**:
-The decision on a finding, with its reason: fix now, followup or rejected.
+The decision on a finding, with its reason: fix now, follow-up or rejected.
 _Avoid_: Decision, resolution, triage
 
-**Followup**:
+**Follow-up**:
 A real problem outside the current work, which becomes a ticket once the user has seen it.
-_Avoid_: Follow-up, TODO
+_Avoid_: Followup, TODO
 
 **Territory**:
 What is there, the code, docs, tests and running app, against which a reviewer checks the plan.

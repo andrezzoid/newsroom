@@ -31,7 +31,7 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
        |---|---|---|---|---|
        | 1 | "<the assumption or criterion>" | holds | <file:line, or a command and its output> | |
        | 2 | "<…>" | fails | <…> | fix now |
-       | F1 | <the finding> (<lens>) | finding | <…> | followup |
+       | F1 | <the finding> (<lens>) | finding | <…> | follow-up |
 
 3. Call the Skill tool with "protocol-dispositions" and give every failing row and every finding a disposition. Done when every row that needs a disposition has one.
 

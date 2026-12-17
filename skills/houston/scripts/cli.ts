@@ -464,7 +464,7 @@ async function missionRevise(a: Args) {
   return 0;
 }
 
-// A followup found while working a ticket or reviewing a pull request: a new
+// A follow-up found while working a ticket or reviewing a pull request: a new
 // ticket beside it, with no labels, so the next triage picks it up.
 async function missionFollowup(a: Args) {
   const from = str(a.flags.from);
