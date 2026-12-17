@@ -18,6 +18,7 @@ import {
   claimant,
   claimLog,
   closedBy,
+  nameBlocker,
   plan,
   HOUSTON_LABELS,
   HUMAN_LABEL,
@@ -32,6 +33,7 @@ import {
   type Report,
   type ReportKind,
   ticketsOfPr,
+  undelivered,
   TRIAGE_LABEL,
 } from "./tickets.ts";
 import {
@@ -350,7 +352,7 @@ function summary(t: Ticket) {
     branchName: t.branchName,
     closes: t.closes,
     labels: t.labels,
-    blockers: t.blockers.map((b) => `${b.id}${b.done ? " (done)" : ""}`),
+    blockers: t.blockers.map(nameBlocker),
   };
 }
 
@@ -562,6 +564,18 @@ async function sortTicket(t: Ticket): Promise<Sorted> {
       return { human: [inboxItem(t, "waiting on more information")], agent: [] };
     if (t.labels.includes(TRIAGE_LABEL) || !t.labels.some((l) => HOUSTON_LABELS.includes(l)))
       return { human: [inboxItem(t, "new, needs triage")], agent: [] };
+    // claimable() keeps it from agents too.
+    const gone = t.labels.includes(READY_LABEL) ? undelivered(t) : [];
+    if (gone.length)
+      return {
+        human: [
+          inboxItem(
+            t,
+            `blocked by ${gone.map(nameBlocker).join(", ")}: close this ticket or drop the blocker`,
+          ),
+        ],
+        agent: [],
+      };
     return { human: [], agent: [] };
   }
   const comments = await trackerFor(t.id).comments(t.id);

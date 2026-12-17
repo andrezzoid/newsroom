@@ -11,6 +11,7 @@ import {
   LINEAR_KEY,
   type Ticket,
   type TicketComment,
+  type TicketRef,
 } from "./trackers/types.ts";
 
 // Triage's state labels, plus the claim.
@@ -44,9 +45,9 @@ export function claimable(t: Ticket): Readiness {
   if (!t.labels.includes(READY_LABEL)) return { ready: false, reason: `no ${READY_LABEL} label` };
   if (t.state === "done" || t.state === "canceled")
     return { ready: false, reason: `state is ${t.stateName}` };
-  const open = t.blockers.filter((b) => !b.done);
-  if (open.length > 0)
-    return { ready: false, reason: `blocked by ${open.map((b) => b.id).join(", ")}` };
+  const blocking = t.blockers.filter((b) => b.state !== "done");
+  if (blocking.length > 0)
+    return { ready: false, reason: `blocked by ${blocking.map(nameBlocker).join(", ")}` };
   // A parent with open children is a spec, so building it would build every
   // child at once (Matt Pocock's to-spec hazard).
   if (t.openChildren > 0)
@@ -59,6 +60,20 @@ export function claimable(t: Ticket): Readiness {
   }
   return { ready: true };
 }
+
+// The blockers that closed without delivering, once no blocker is still open.
+// Only the user can unblock such a ticket, by closing it or dropping each of
+// these, so the inbox lists it as theirs. Empty while a blocker is open: the
+// ticket waits on that one first, and the user has nothing to decide yet.
+export function undelivered(t: Pick<Ticket, "blockers">): TicketRef[] {
+  if (t.blockers.some((b) => b.state === "open")) return [];
+  return t.blockers.filter((b) => b.state === "canceled");
+}
+
+// A blocker as the CLI names it: the id, then how it closed, as
+// "o/r#12 (closed as not planned)" or "ENG-3 (Done)".
+export const nameBlocker = (b: TicketRef) =>
+  b.state === "open" ? b.id : `${b.id} (${b.stateName})`;
 
 // Whether `mission next` offers the ticket: claimable, and nobody holds it.
 export function readiness(t: Ticket, opts: { repo?: string } = {}): Readiness {

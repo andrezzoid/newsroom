@@ -31,7 +31,20 @@ export const ISSUE_BRANCH = /(?:^|\/)issue-(\d+)(?:-|$)/;
 
 export type TicketState = "queued" | "started" | "done" | "canceled";
 
-export type TicketRef = { id: string; title: string; done: boolean };
+// Another ticket, as the ticket it blocks sees it. A blocker is done only
+// when it delivered: closed as completed. One that closed without delivering,
+// as not planned or as a duplicate on GitHub, or in a canceled state on
+// Linear, is canceled, and an agent that built on it would build on work that
+// never landed.
+export type TicketRef = {
+  id: string;
+  title: string;
+  state: "open" | "done" | "canceled";
+  // How the tracker words the state, which the CLI shows once the blocker
+  // closed: "closed as not planned" on GitHub, the workflow state's name,
+  // such as "Canceled", on Linear.
+  stateName: string;
+};
 
 export type Ticket = {
   // ENG-123 on Linear, owner/repo#123 on GitHub.
