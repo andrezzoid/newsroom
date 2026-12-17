@@ -52,8 +52,8 @@ export type GhIssue = {
   assignees?: { login: string }[];
   // Present on most hosts: the sub-issues and how many are closed.
   sub_issues_summary?: { total?: number; completed?: number } | null;
-  // Present when the issue is a pull request.
-  pull_request?: unknown;
+  // Present when the issue is a pull request; merged_at is null until it merges.
+  pull_request?: { merged_at?: string | null };
 };
 type GhIssueEvent = { event: string; label?: { name?: string }; created_at: string };
 
@@ -105,9 +105,20 @@ export function toTicket(
 
 // An issue as a blocker. GitHub records why an issue closed: completed, not
 // planned or duplicate. Only completed delivered the work. An issue closed
-// before GitHub recorded reasons has none, and counts as completed.
+// before GitHub recorded reasons has none, and counts as completed. A pull
+// request, which a Blocked by line can name too, records no reason: it
+// delivered only if it merged.
 function toRef(id: string, issue: GhIssue): TicketRef {
   if (issue.state === "open") return { id, title: issue.title, state: "open", stateName: "open" };
+  if (issue.pull_request) {
+    const merged = Boolean(issue.pull_request.merged_at);
+    return {
+      id,
+      title: issue.title,
+      state: merged ? "done" : "canceled",
+      stateName: merged ? "merged" : "closed unmerged",
+    };
+  }
   const reason = issue.state_reason ?? "completed";
   return {
     id,

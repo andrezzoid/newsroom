@@ -1555,6 +1555,45 @@ describe("GitHub Issues tickets", () => {
       expect(r.err).toBe("");
       expect(json<Inbox>(r.out).agent.map((i) => i.id)).toContain("o/r#14");
     });
+
+    test("a blocker closed before GitHub recorded reasons is done", async () => {
+      routes({
+        ...current(),
+        "GET repos/o/r/issues/32": githubIssue({ number: 32, state: "closed", state_reason: null }),
+      });
+      const r = await run(["inbox", "--agent", "--json"], gh);
+      expect(r.err).toBe("");
+      expect(json<Inbox>(r.out).agent.map((i) => i.id)).toContain("o/r#14");
+    });
+
+    test("a pull request that closed unmerged is undelivered, one that merged is done", async () => {
+      const pullAs = (merged_at: string | null) => ({
+        ...githubIssue({ number: 32, title: "The fix", state: "closed", state_reason: null }),
+        pull_request: { url: "x", merged_at },
+      });
+      routes({ ...current(), "GET repos/o/r/issues/32": pullAs(null) });
+      const unmerged = json<Inbox>((await run(["inbox", "--json"], gh)).out);
+      expect(unmerged.agent.map((i) => i.id)).not.toContain("o/r#14");
+      expect(unmerged.human.filter((i) => i.id === "o/r#14").map((i) => i.why)).toEqual([
+        "blocked by o/r#32 (closed unmerged): close this ticket or drop the blocker",
+      ]);
+      routes({ ...current(), "GET repos/o/r/issues/32": pullAs("2026-11-01T00:00:00Z") });
+      const merged = json<Inbox>((await run(["inbox", "--agent", "--json"], gh)).out);
+      expect(merged.agent.map((i) => i.id)).toContain("o/r#14");
+    });
+
+    test("a ticket that also waits on an open blocker stays in neither list", async () => {
+      routes({
+        ...current(),
+        "GET repos/o/r/issues?state=open": [
+          githubIssue({ number: 13, title: "Builds on the mod", body: "Blocked by: #40" }),
+        ],
+        "GET repos/o/r/issues/40": githubIssue({ number: 40, title: "Still open" }),
+      });
+      const d = json<Inbox>((await run(["inbox", "--json"], gh)).out);
+      expect(d.human).toEqual([]);
+      expect(d.agent).toEqual([]);
+    });
   });
 
   test("a repo whose CLAUDE.md names GitHub Issues joins without HOUSTON_GITHUB_REPOS", async () => {
