@@ -3,8 +3,16 @@
 # before each commit. Needs the claude CLI, Vale 3.24 or later, jq, and Node
 # 22.18 or later.
 cd "$(dirname "$0")/.." || exit 2
+
+# Inside a Claude Code session, the session's own variables (CLAUDE*, CCR* and
+# AI_AGENT) turn hooks modules off for every claude it starts, so the plugin
+# test refuses to run and no commit gets past the hook. No one of them does it
+# alone, so the plugin test runs with all of them unset, and runs the mod's
+# hooks wherever the gates run. The other gates keep the whole environment:
+# `env -i` would also drop the proxy variables that npm ci needs.
+session=$(env | sed -nE 's/^((CLAUDE|CCR)[A-Za-z0-9_]*|AI_AGENT)=.*/-u \1/p')
 claude plugin validate . &&
-  claude plugin test mods/prose-lint &&
+  env $session claude plugin test mods/prose-lint &&
   sh mods/prose-lint/vale/test.sh &&
   node --test --test-reporter=dot 'skills/houston/test/*.spec.ts' || exit 1
 
