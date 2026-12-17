@@ -106,8 +106,8 @@ export function toTicket(
 // An issue as a blocker. GitHub records why an issue closed: completed, not
 // planned or duplicate. Only completed delivered the work. An issue closed
 // before GitHub recorded reasons has none, and counts as completed. A pull
-// request, which a Blocked by line can name too, records no reason: it
-// delivered only if it merged.
+// request, which a Blocked by line can name as #12 or o/r#12, records no
+// reason: it delivered only if it merged.
 function toRef(id: string, issue: GhIssue): TicketRef {
   if (issue.state === "open") return { id, title: issue.title, state: "open", stateName: "open" };
   if (issue.pull_request) {
