@@ -34,9 +34,9 @@ type Linted = { configLabel: string; configArgs: string[]; byFile: Record<string
 // Caps the alerts /prose-lint prints, so a folder of old prose stays readable.
 const MAX_REPORTED = 200
 
-// The label of the plugin's own rules, which also tells parse() that a failure
-// isn't a team's unsynced styles.
+// The labels of the plugin's own rules and of the user config.
 const BUNDLED = 'bundled rules'
+const USER = 'your global .vale.ini'
 
 // What /prose-lint takes, for its hint and its usage line.
 const USAGE = '<file or folder>… | stats [project] | coach'
@@ -336,15 +336,30 @@ const lint = async ($: EngineInterface, paths: string[], dir: string): Promise<L
   // it as a project's.
   const isOwnFile = dir === root || dir.startsWith(`${root}/`)
   // With --no-global, Vale finds no config in a folder without a project
-  // config, so the plain search after it can only find the user config.
-  for (const configArgs of isOwnFile ? [] : [['--no-global'], []]) {
+  // config, so the plain search after it can only find the user config. Each
+  // search's hint is what to check when the config it found fails: --no-global
+  // also leaves out the user's styles folder, so a project config with no
+  // StylesPath of its own finds none of its styles.
+  const searches = [
+    {
+      configArgs: ['--no-global'],
+      label: () => labelFor($, dir),
+      hint: (label: string) =>
+        ` (${label} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`,
+    },
+    { configArgs: [], label: async () => USER, hint: (label: string) => ` (${label}: does it need \`vale sync\`?)` },
+  ]
+  for (const { configArgs, label, hint } of isOwnFile ? [] : searches) {
     const run = await vale($, [...configArgs, '--output', 'JSON', ...paths], dir)
     if (!run) return undefined
-    if (!isNoConfig(run)) return parse($, run, await labelFor($, dir), configArgs)
+    if (isNoConfig(run)) continue
+    const configLabel = await label()
+    return parse($, run, configLabel, configArgs, hint(configLabel))
   }
 
+  // The bundled rules need no download, so their failure has no hint.
   const run = await vale($, ['--config', bundled, '--output', 'JSON', ...paths], dir)
-  return run && parse($, run, BUNDLED, ['--config', bundled])
+  return run && parse($, run, BUNDLED, ['--config', bundled], '')
 }
 
 // The docs say `root` is the folder holding plugin.json, which could mean
@@ -394,26 +409,19 @@ const isNoConfig = (run: ProcessRunResult): boolean =>
 // Vale's report, or undefined after a toast when Vale failed. Vale exits 1
 // when it finds an error-level alert and 2 when it fails; with --output JSON
 // it reports the failure as JSON on stderr, with the message under Text.
+// `hint` follows the reason in the toast: what to check in the config.
 const parse = (
   $: EngineInterface,
   run: ProcessRunResult,
   configLabel: string,
   configArgs: string[],
+  hint: string,
 ): Linted | undefined => {
   if (run.exitCode > 1) {
     let reason = (run.stderr || run.stdout).trim()
     try {
       reason = (JSON.parse(run.stderr) as { Text?: string }).Text ?? reason
     } catch {}
-    // A project config runs with --no-global, which also leaves out the
-    // user's styles folder: a config with no StylesPath of its own then
-    // finds none of its styles.
-    const hint =
-      configLabel === BUNDLED
-        ? ''
-        : configArgs.includes('--no-global')
-          ? ` (${configLabel} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`
-          : ` (${configLabel}: does it need \`vale sync\`?)`
     $.ui.toast(`prose-lint: vale failed: ${reason.slice(0, 160)}${hint}`)
     return undefined
   }
@@ -435,7 +443,7 @@ const labelFor = async ($: EngineInterface, dir: string): Promise<string> => {
       const path = `${folder}/${name}`.replace(/^\/\//, '/')
       if (await $.fs.stat(path).then(() => true, () => false)) return shorten($, path)
     }
-    if (dirname(folder) === folder) return 'your global .vale.ini'
+    if (dirname(folder) === folder) return USER
   }
 }
 
