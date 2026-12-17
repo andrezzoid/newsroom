@@ -1833,6 +1833,12 @@ describe("GitHub Issues tickets", () => {
     expect(json<Mission>(r.out).id).toBe("o/r#12");
   });
 
+  test("in a repo HOUSTON_GITHUB_REPOS lists, a bare 12 is issue #12", async () => {
+    const r = await run(["mission", "show", "12", "--repo", "o/r", "--json"], gh);
+    expect(r.err).toBe("");
+    expect(json<Mission>(r.out).id).toBe("o/r#12");
+  });
+
   test("inside a clone whose tracker is Linear, a bare 12 fails on the id", async () => {
     const path = clone();
     writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: Linear\n");

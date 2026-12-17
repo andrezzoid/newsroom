@@ -32,14 +32,16 @@ export function trackerOf(id: string): TrackerName | null {
 }
 
 // "#12" means issue 12 of the repository at hand, and so does a bare "12"
-// when that repository names GitHub Issues as its tracker. Anywhere else a
+// when that repository tracks its tickets in GitHub Issues. Anywhere else a
 // bare number names no ticket, so it fails here, on the id, rather than
-// reaching Linear, whose credentials error would hide what is wrong.
+// reaching Linear, whose credentials error would hide what is wrong. The
+// message states the rule, since a repository read from GitHub that could not
+// be read looks the same as one that names no tracker.
 export function normalizeId(id: string, repo: string | null): string {
   if (IS_NUMBER.test(id)) {
-    if (repo && repoTracker(repo)?.tracker === "github") return githubId(`#${id}`, repo);
+    if (usesGithubIssues(repo)) return githubId(`#${id}`, repo);
     throw new Error(
-      `${id} names no ticket here: name a Linear issue by its key, as ENG-${id}, and a GitHub issue as #${id} or owner/name#${id}`,
+      `${id} names no ticket here: a bare number is a GitHub issue only in a repository that HOUSTON_GITHUB_REPOS lists or whose CLAUDE.md or AGENTS.md names GitHub Issues. Name a Linear issue by its key, as ENG-${id}, and a GitHub issue as #${id} or owner/name#${id}`,
     );
   }
   if (IS_SHORT.test(id)) {
@@ -66,6 +68,16 @@ export function githubRepos(extra: string[] = []): string[] {
     .map((r) => r.trim())
     .filter(Boolean);
   return [...new Set([...env, ...extra].map((r) => r.toLowerCase()))];
+}
+
+// Whether a repository's tickets live in GitHub Issues: HOUSTON_GITHUB_REPOS
+// lists it, or its own instructions say so (see repoTracker). The env list is
+// asked first, since repoTracker may read the file from GitHub.
+export function usesGithubIssues(repo: string | null): repo is string {
+  return (
+    !!repo &&
+    (githubRepos().includes(repo.toLowerCase()) || repoTracker(repo)?.tracker === "github")
+  );
 }
 
 export function trackerFor(id: string): Tracker {

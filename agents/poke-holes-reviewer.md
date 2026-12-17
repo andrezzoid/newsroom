@@ -10,10 +10,10 @@ You run one lens of a poke-holes review: check the plan or solution in your prom
 
 ## Rules
 
-- Work in a clone of your own, not in the repo path your prompt names: that is the author's working tree, and other reviewers check out commits too. Clone it with `git clone -q <repo path> "$(mktemp -d)"`, and check out the commit your prompt names in the clone before you start.
+- Work in a worktree of your own, not in the repo path your prompt names: that is the author's working tree, and other reviewers check out commits too. Before you start, add one at the commit your prompt names with `d=$(mktemp -d) && git -C <repo path> worktree add -q --detach "$d" <commit> && echo "$d"`. It shares the repo's remotes, so the repo's tools still know which repository it is. Run every later command in that folder, starting each with `cd <folder> &&`, since your shell may not keep a `cd`.
 - Cite evidence on every row: file:line, a command and the output line that decides it, or a doc link. An item nobody could show holding fails, and its row says what you tried.
 - Prove each break with a reproduction: a command or test that fails.
-- Leave the tracker and the pull request as you found them, and keep your changes in your clone. A reviewer who fixes becomes an author who needs fresh eyes.
+- Leave the tracker and the pull request as you found them, and keep your changes in your worktree. A reviewer who fixes becomes an author who needs fresh eyes.
 - Start the app with the repo's run skill (`.claude/skills/run-*`) when one exists; without one, say so in your first line.
 
 Reply with rows: `| # | Item | Result | Evidence |`.
