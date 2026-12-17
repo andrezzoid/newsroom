@@ -31,6 +31,7 @@ const isBundled = (argv: readonly string[]) => argv.includes('--config')
 const isPiped = (argv: readonly string[]) => argv.some(arg => arg.startsWith('--path='))
 
 const dir = { value: { kind: 'dir' as const, size: 0, mtimeMs: 0, isLink: false } }
+const file = { value: { kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false } }
 
 const editRecord = {
   filePath: '/repo/README.md',
@@ -167,7 +168,7 @@ test('the bundled rules run when Vale finds no config of the project or user', a
 test("a project's .vale.ini wins, and the row names it", async ($, on) => {
   const runs: string[] = []
   on('env.get', () => ({ value: '/home/someone' }))
-  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? file : { deny: 'ENOENT' }))
   on('process.run', (_, e) => {
     runs.push(e.argv.join(' '))
     return vale(isPiped(e.argv) ? [] : [alert(2, 'just')])
@@ -188,7 +189,7 @@ test("a project's .vale.ini wins, and the row names it", async ($, on) => {
 const configs = (on: On, has: { project: boolean; user: boolean }, runs: (readonly string[])[] = []) => {
   const rule = (Check: string) => ({ ...alert(2, 'just'), Check, Message: `Raised by ${Check}.` })
   on('env.get', () => ({ value: '/home/someone' }))
-  on('fs.stat', (_, e) => (has.project && e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.stat', (_, e) => (has.project && e.path === '/repo/.vale.ini' ? file : { deny: 'ENOENT' }))
   on('process.run', (_, e) => {
     runs.push(e.argv)
     if (isBundled(e.argv)) return vale([rule('Newsroom.Adverbs')])
@@ -248,7 +249,7 @@ test("a project config whose styles sit only in the user's styles folder toasts 
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(e.text), { value: undefined }))
   on('env.get', () => ({ value: '/home/someone' }))
-  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? file : { deny: 'ENOENT' }))
   // What Vale 3.24 reports when --no-global leaves out the user's styles folder.
   on('process.run', () => failure("Style 'Google' isn't on the StylesPath ().", 'E201'))
 
@@ -257,6 +258,45 @@ test("a project config whose styles sit only in the user's styles folder toasts 
   expect(toasts).toEqual([
     "prose-lint: vale failed: Style 'Google' isn't on the StylesPath (). (/repo/.vale.ini runs without your global config: does it need its own StylesPath, or `vale sync`?)",
   ])
+})
+
+test('a project config named vale.ini, which Vale also reads, runs with --no-global and the row names it', async ($, on) => {
+  const runs: (readonly string[])[] = []
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', (_, e) => (e.path === '/repo/vale.ini' ? file : { deny: 'ENOENT' }))
+  on('process.run', (_, e) => (runs.push(e.argv), vale([alert(2, 'just')])))
+
+  const ran = await writeNotes($, on)
+
+  expect(runs.every(argv => argv.includes('--no-global'))).toBe(true)
+  expect(ran.context?.[0]).toContain('(/repo/vale.ini)')
+})
+
+test('a .vale folder, where a project keeps its styles, is not a project config', async ($, on) => {
+  const runs: (readonly string[])[] = []
+  on('fs.stat', (_, e) => (e.path === '/repo/.vale' ? dir : { deny: 'ENOENT' }))
+  on('process.run', (_, e) => (runs.push(e.argv), vale([alert(2, 'just')])))
+
+  const ran = await writeNotes($, on)
+
+  expect(runs.some(argv => argv.includes('--no-global'))).toBe(false)
+  expect(ran.context?.[0]).toContain('(your global .vale.ini)')
+})
+
+test("a folder with no project config lints with the user's styles folder, even when VALE_CONFIG_PATH names the user config", async ($, on) => {
+  on('env.get', () => ({ value: '/home/someone' }))
+  on('fs.stat', () => ({ deny: 'ENOENT' }))
+  // Vale loads VALE_CONFIG_PATH's config under --no-global too, but without
+  // the user's styles folder that config's styles sit in.
+  on('process.run', (_, e) =>
+    e.argv.includes('--no-global')
+      ? failure("Style 'Mine' isn't on the StylesPath ().", 'E201')
+      : vale([{ ...alert(2, 'just'), Check: 'Mine.Adverbs', Message: 'Raised by Mine.Adverbs.' }]),
+  )
+
+  const ran = await writeNotes($, on)
+
+  expect(ran.context?.[0]).toContain('Raised by Mine.Adverbs.')
 })
 
 test("a Write in a folder with no project config gets the user config's alerts", async ($, on) => {
@@ -279,7 +319,7 @@ test('a Write in a folder with neither a project nor a user config gets the bund
 
 test("a project's broken config fails loudly instead of falling back to the bundled rules", async ($, on) => {
   const runs: string[] = []
-  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.stat', (_, e) => (e.path === '/repo/.vale.ini' ? file : { deny: 'ENOENT' }))
   on('process.run', (_, e) => {
     runs.push(e.argv.join(' '))
     return failure("The StylesPath '/repo/styles' doesn't exist.", 'E201')
@@ -514,7 +554,7 @@ const docsConfig = (
 ) => {
   const store = session(on)
   on('env.get', () => ({ value: '/home/someone' }))
-  on('fs.stat', (_, e) => (e.path === '/work/newsroom/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.stat', (_, e) => (e.path === '/work/newsroom/.vale.ini' ? file : { deny: 'ENOENT' }))
   on('fs.read', () => ({ value: 'a\nIt just works now.\n' }))
   on('process.run', (_, e) => {
     runs.push({ argv: e.argv, cwd: e.init?.cwd, stdin: e.init?.stdin })
@@ -933,7 +973,7 @@ const twoConfigDay = async ($: Engine, on: On) => {
   on('session.root', () => ({ value: '/work/newsroom' }))
   on('session.id', () => ({ value: 's1' }))
   on('env.get', () => ({ value: '/home/someone' }))
-  on('fs.stat', (_, e) => (e.path === '/work/newsroom/docs/.vale.ini' ? dir : { deny: 'ENOENT' }))
+  on('fs.stat', (_, e) => (e.path === '/work/newsroom/docs/.vale.ini' ? file : { deny: 'ENOENT' }))
   on('fs.read', () => ({ value: 'word '.repeat(600) }))
   on('process.run', (_, e) => {
     if (e.argv.at(-1) === '/work/newsroom/docs/guide.md') return vale([{ ...alert(1, 'was written'), Check: 'Newsroom.Passive' }])

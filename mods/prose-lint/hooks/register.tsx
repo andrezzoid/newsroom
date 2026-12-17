@@ -26,9 +26,9 @@ type ValeAlert = {
 
 // What lint() found: the alerts per file, and the config that produced them
 // as people read it ("bundled rules", or a .vale.ini path with ~ for home).
-// configArgs are the arguments that picked the config: --no-global when Vale
-// found the project's, none when it found the user's own, else --config with
-// the bundled one.
+// configArgs are the arguments that picked the config: --no-global for a
+// project config, none when Vale's own search found the user's, else --config
+// with the bundled one.
 type Linted = { configLabel: string; configArgs: string[]; byFile: Record<string, ValeAlert[]> }
 
 // Caps the alerts /prose-lint prints, so a folder of old prose stays readable.
@@ -316,15 +316,15 @@ const withAlerts = async <R extends { context?: readonly string[] }>(
 }
 
 // Every alert Vale reports for the paths (files or folders), keyed by file;
-// Vale omits files without alerts. Vale itself picks the config, from `dir`,
-// in up to three runs, each made only when the one before found none: the
-// project config (a .vale.ini there or in a folder above) alone, then the
-// user config, then the bundled rules. A project config wins because it states
+// Vale omits files without alerts. A project config wins because it states
 // the team's goals for the prose in their repo, and their git hook or CI can
 // run the same file over what this mod never sees, such as files Claude writes
-// through Bash. It runs with --no-global because Vale otherwise merges the
-// user config into it, and the user's own rules would raise alerts in the
-// team's repo under the project config's name.
+// through Bash. It runs alone, with --no-global, because Vale otherwise merges
+// the user config into it, and the user's own rules would raise alerts in the
+// team's repo under the project config's name. Without a project config,
+// Vale's own search runs, as a plain `vale` would: the user config, or the
+// config VALE_CONFIG_PATH names. Only when it finds none do the bundled rules
+// run.
 // Never throws: a failure (Vale missing, a project config with unsynced
 // styles) shows a toast and returns undefined, so a lint problem never fails
 // Claude's edit.
@@ -335,26 +335,18 @@ const lint = async ($: EngineInterface, paths: string[], dir: string): Promise<L
   // Vale would find the bundled config above the plugin's own files and label
   // it as a project's.
   const isOwnFile = dir === root || dir.startsWith(`${root}/`)
-  // With --no-global, Vale finds no config in a folder without a project
-  // config, so the plain search after it can only find the user config. Each
-  // search's hint is what to check when the config it found fails: --no-global
-  // also leaves out the user's styles folder, so a project config with no
-  // StylesPath of its own finds none of its styles.
-  const searches = [
-    {
-      configArgs: ['--no-global'],
-      label: () => labelFor($, dir),
-      hint: (label: string) =>
-        ` (${label} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`,
-    },
-    { configArgs: [], label: async () => USER, hint: (label: string) => ` (${label}: does it need \`vale sync\`?)` },
-  ]
-  for (const { configArgs, label, hint } of isOwnFile ? [] : searches) {
+  if (!isOwnFile) {
+    const project = await projectConfig($, dir)
+    // The hint is what to check when the config fails. --no-global also
+    // leaves out the user's styles folder, so a project config with no
+    // StylesPath of its own finds none of its styles.
+    const label = project ? await shorten($, project) : USER
+    const [configArgs, hint] = project
+      ? [['--no-global'], ` (${label} runs without your global config: does it need its own StylesPath, or \`vale sync\`?)`]
+      : [[], ` (${label}: does it need \`vale sync\`?)`]
     const run = await vale($, [...configArgs, '--output', 'JSON', ...paths], dir)
     if (!run) return undefined
-    if (isNoConfig(run)) continue
-    const configLabel = await label()
-    return parse($, run, configLabel, configArgs, hint(configLabel))
+    if (!isNoConfig(run)) return parse($, run, label, configArgs, hint)
   }
 
   // The bundled rules need no download, so their failure has no hint.
@@ -434,18 +426,22 @@ const parse = (
   }
 }
 
-// The config Vale used for `dir`, as people read it. For display only: it
-// looks for the file names Vale looks for, nearest folder first, but Vale's
-// own search decided the run.
-const labelFor = async ($: EngineInterface, dir: string): Promise<string> => {
+// The project config Vale reads from `dir`: in the nearest folder, from
+// `dir` up, that holds one, the first of the names Vale 3 looks for, in
+// Vale's order. Undefined when no folder holds one. A folder with one of
+// those names, such as a .vale folder of styles, doesn't count: Vale skips it
+// too. Vale 3.24 doesn't read .config/vale.ini yet; Vale 3.31 does.
+const projectConfig = async ($: EngineInterface, dir: string): Promise<string | undefined> => {
   for (let folder = dir; ; folder = dirname(folder)) {
-    for (const name of ['.vale.ini', '_vale.ini']) {
+    for (const name of CONFIG_NAMES) {
       const path = `${folder}/${name}`.replace(/^\/\//, '/')
-      if (await $.fs.stat(path).then(() => true, () => false)) return shorten($, path)
+      if ((await $.fs.stat(path).catch(() => undefined))?.kind === 'file') return path
     }
-    if (dirname(folder) === folder) return USER
+    if (dirname(folder) === folder) return undefined
   }
 }
+
+const CONFIG_NAMES = ['.vale', '_vale', 'vale.ini', '.vale.ini', '_vale.ini', '.config/vale.ini']
 
 // A config path as the row shows it, with the home folder as ~.
 const shorten = async ($: EngineInterface, path: string): Promise<string> => {
