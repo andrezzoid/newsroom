@@ -49,6 +49,10 @@ export type DayStats = {
   words: Partial<Record<Kind, number>>
   // By Vale rule, such as Newsroom.EmDashes, then by kind.
   rules: Record<string, Partial<Record<Kind, Counts>>>
+  // By Vale rule, the configs that raised its alerts, as their labels. Holds
+  // no entry for a rule of an earlier day's alerts that only got its verdicts
+  // in this record.
+  ruleConfigs: Record<string, string[]>
   // Writes and Edits to a file that still had open alerts: the round trips
   // the alerts cost.
   fixEdits: number

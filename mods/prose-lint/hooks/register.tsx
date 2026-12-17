@@ -526,6 +526,8 @@ const recordEdit = async (
     if (isFixEdit) stats.fixEdits++
     for (const a of found) {
       countsOf(stats, a.Check, kind).written++
+      const ruleConfigs = (stats.ruleConfigs[a.Check] ??= [])
+      if (!ruleConfigs.includes(configLabel)) ruleConfigs.push(configLabel)
       const examples = (stats.examples[a.Check] ??= [])
       if (examples.length < 3 && !examples.includes(a.Match)) examples.push(a.Match)
     }
@@ -628,6 +630,18 @@ const lintOpen = async ($: EngineInterface): Promise<void> => {
   }
 }
 
+// The day record stored under `key`, or an empty one. A record stored before
+// rules kept their own configs can't say which one raised a rule, so each of
+// its rules gets every config of the record.
+const readStats = async ($: EngineInterface, key: string): Promise<DayStats> => {
+  const stored = (await $.store.get(key)) as DayStats | Omit<DayStats, 'ruleConfigs'> | undefined
+  if (!stored) return emptyStats()
+  if ('ruleConfigs' in stored) return stored
+  // Copied for each rule, because each list grows on its own from here.
+  const ruleConfigs = Object.fromEntries(Object.keys(stored.rules).map(check => [check, [...stored.configs]]))
+  return { ...stored, ruleConfigs }
+}
+
 // Today's stats for this project, under a key of this session's own, so two
 // open sessions never overwrite each other. Updates run one at a time, since
 // parallel edits in one session would otherwise lose each other's counts.
@@ -636,7 +650,7 @@ let statsQueue: Promise<void> = Promise.resolve()
 const updateStats = ($: EngineInterface, change: (stats: DayStats) => void): Promise<void> => {
   const run = statsQueue.then(async () => {
     const key = `stats/${day(await $.clock.now())}/${basename(await $.session.root())}/${await $.session.id()}`
-    const stats = ((await $.store.get(key)) as DayStats | undefined) ?? emptyStats()
+    const stats = await readStats($, key)
     change(stats)
     await $.store.set(key, stats)
   })
@@ -663,8 +677,7 @@ const fold = async ($: EngineInterface): Promise<void> => {
     if (!session || date >= today) continue
 
     const target = `stats/${date}/${project}`
-    const into = ((await $.store.get(target)) as DayStats | undefined) ?? emptyStats()
-    await $.store.set(target, merge(into, (await $.store.get(key)) as DayStats))
+    await $.store.set(target, merge(await readStats($, target), await readStats($, key)))
     await $.store.delete(key)
   }
 }
@@ -683,8 +696,6 @@ const statsReport = async ($: EngineInterface, project?: string): Promise<string
 
   const sessionLine = wordsOf(current) > 0 ? [sessionSummary(current), ''] : []
 
-  const rules = topRules(total, STATS_RULES)
-
   return [
     ...sessionLine,
     `**prose-lint stats** · last ${STATS_DAYS} days · ${scope}`,
@@ -698,11 +709,7 @@ const statsReport = async ($: EngineInterface, project?: string): Promise<string
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, stats]) => `| ${week} | ${thousands(wordsOf(stats))} | ${per1000(writtenOf(stats), wordsOf(stats))} |`),
     '',
-    '| Rule | Written | Kept | Examples |',
-    '| - | - | - | - |',
-    ...rules.map(
-      rule => `| ${ruleCells(rule, total).join(' | ')} |`,
-    ),
+    ...ruleTable(total, STATS_RULES),
     '',
     '| Where | Words | Alerts per 1,000 |',
     '| - | - | - |',
@@ -716,7 +723,7 @@ const statsReport = async ($: EngineInterface, project?: string): Promise<string
 // /prose-lint coach: this session's line and the rules Claude writes most, for
 // the user; for Claude alone, how to turn them into proposals.
 const coachReport = async ($: EngineInterface): Promise<{ text: string; context?: string[] }> => {
-  const { total, current, configs } = await gather($)
+  const { total, current } = await gather($)
   const words = wordsOf(total)
   if (words < COACH_WORDS) {
     return {
@@ -737,11 +744,7 @@ const coachReport = async ($: EngineInterface): Promise<{ text: string; context?
       '',
       `**prose-lint coach** · last ${STATS_DAYS} days · all projects · ${thousands(words)} words`,
       '',
-      '| Rule | Written | Kept | Examples | Config |',
-      '| - | - | - | - | - |',
-      ...topRules(total, COACH_RULES).map(
-        rule => `| ${[...ruleCells(rule, total), [...(configs.get(rule.check) ?? [])].join(', ')].join(' | ')} |`,
-      ),
+      ...ruleTable(total, COACH_RULES),
     ].join('\n'),
   }
 }
@@ -768,9 +771,17 @@ const coaching = (bundled: string): string =>
       'before they pick.',
   ].join('\n')
 
-// A rule's row in the stats and coach tables: the rule, its written alerts,
-// its kept rate (the share of its alerts with a verdict that Claude kept) and
-// its example matches.
+// The table stats and the coach share, of the `count` rules Claude wrote the
+// most alerts of.
+const ruleTable = (stats: DayStats, count: number): string[] => [
+  '| Rule | Written | Kept | Examples | Config |',
+  '| - | - | - | - | - |',
+  ...topRules(stats, count).map(rule => `| ${ruleCells(rule, stats).join(' | ')} |`),
+]
+
+// A rule's row in that table: the rule, its written alerts, its kept rate (the
+// share of its alerts with a verdict that Claude kept), its example matches and
+// the configs that raised it.
 const ruleCells = (rule: { check: string } & Counts, stats: DayStats): string[] => {
   const judged = rule.kept + rule.fixed
   return [
@@ -778,6 +789,7 @@ const ruleCells = (rule: { check: string } & Counts, stats: DayStats): string[] 
     String(rule.written),
     judged > 0 ? `${Math.round((100 * rule.kept) / judged)}%` : '–',
     (stats.examples[rule.check] ?? []).map(match => `"${match}"`).join(', '),
+    (stats.ruleConfigs[rule.check] ?? []).join(', '),
   ]
 }
 
@@ -791,34 +803,26 @@ const topRules = (stats: DayStats, count: number): ({ check: string } & Counts)[
 
 // The stats of the last STATS_DAYS days, for every project or one: summed,
 // by week, and this session's own records, which a project's view counts
-// only when the session wrote in that project. A record keeps its configs but
-// not which rule each ran, so `configs` gives a rule every config of each
-// record it appears in: exact while a record ran one config.
+// only when the session wrote in that project.
 const gather = async ($: EngineInterface, project?: string) => {
   const since = day((await $.clock.now()) - (STATS_DAYS - 1) * DAY_MS)
   const sessionId = await $.session.id()
   const total = emptyStats()
   const current = emptyStats()
   const weeks = new Map<string, DayStats>()
-  const configs = new Map<string, Set<string>>()
   for (const key of await $.store.keys()) {
     const [prefix, date, from, session] = key.split('/')
     if (prefix !== 'stats' || !date || !from || (project && from !== project)) continue
     if (date < since && session !== sessionId) continue
-    const stats = (await $.store.get(key)) as DayStats
+    const stats = await readStats($, key)
     if (session === sessionId) merge(current, stats)
     if (date < since) continue
     merge(total, stats)
     const week = weekOf(date)
     if (!weeks.has(week)) weeks.set(week, emptyStats())
     merge(weeks.get(week) as DayStats, stats)
-    for (const check of Object.keys(stats.rules)) {
-      const ran = configs.get(check) ?? new Set()
-      for (const config of stats.configs) ran.add(config)
-      configs.set(check, ran)
-    }
   }
-  return { total, current, weeks, configs }
+  return { total, current, weeks }
 }
 
 // This session's line: its words, its rates per 1,000 words, and its alerts'
@@ -859,7 +863,7 @@ const thousands = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))
 // 1 as "1 alert", 3 as "3 alerts".
 const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
 
-const emptyStats = (): DayStats => ({ configs: [], words: {}, rules: {}, fixEdits: 0, examples: {} })
+const emptyStats = (): DayStats => ({ configs: [], words: {}, rules: {}, ruleConfigs: {}, fixEdits: 0, examples: {} })
 
 const countsOf = (stats: DayStats, check: string, kind: Kind): Counts =>
   ((stats.rules[check] ??= {})[kind] ??= { written: 0, fixed: 0, kept: 0 })
@@ -878,6 +882,9 @@ const merge = (into: DayStats, from: DayStats): DayStats => {
       total.fixed += counts.fixed
       total.kept += counts.kept
     }
+  }
+  for (const [check, configs] of Object.entries(from.ruleConfigs)) {
+    into.ruleConfigs[check] = [...new Set([...(into.ruleConfigs[check] ?? []), ...configs])]
   }
   into.fixEdits += from.fixEdits
   for (const [check, examples] of Object.entries(from.examples)) {
