@@ -9,4 +9,4 @@ Each mod and skill in this harness keeps its own vocabulary and decisions beside
 
 ## Relationships
 
-The houston CLI takes the text it posts only from `--body-file`, because prose-lint lints that file before the command runs.
+The houston CLI takes the body it posts only from `--body-file`, because prose-lint lints that file before the command runs.

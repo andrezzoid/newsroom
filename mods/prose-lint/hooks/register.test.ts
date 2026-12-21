@@ -1410,6 +1410,8 @@ for (const [command, read] of [
   ['gh issue comment 1 --body-file notes.md && gh issue comment 2 --body-file "/tmp/my body.md"', ['Notes.', 'Body.']],
   ['gh issue comment 1 --body-file notes.md && rm notes.md && gh issue comment 2 --body-file "/tmp/my body.md"', ['Notes.', 'Body.']],
   ['# Post notes.md\ngh issue comment 1 --body-file notes.md', ['Notes.']],
+  ['cat notes.md && gh issue create --title "Rework notes.md" --body-file notes.md', ['Notes.']],
+  ['url=`gh issue comment 1 --body-file notes.md`', ['Notes.']],
   ['grep -rn -- "--body-file notes.md" skills', []],
   ["cat > guide.md <<'EOF'\nIt doesn't read --body-file notes.md\nEOF", []],
 ] as const) {
@@ -1434,5 +1436,16 @@ test('a command that writes its own --body-file is refused again once that file 
   const later = await $.tool.call({ tool: 'Bash', command })
 
   expect(later.deny).toContain('earlier command')
+  expect(ran).toEqual([command])
+})
+
+test('a command with thousands of << that open no heredoc runs without a wait', async ($, on) => {
+  const { ran } = bash(on, {})
+  const command = `python3 -c "${'x = 1 << shift\n'.repeat(4000)}"`
+
+  const start = Date.now()
+  await $.tool.call({ tool: 'Bash', command })
+
+  expect(Date.now() - start).toBeLessThan(1000)
   expect(ran).toEqual([command])
 })

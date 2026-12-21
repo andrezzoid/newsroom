@@ -346,16 +346,16 @@ const refuse = async ($: EngineInterface, command: string): Promise<string | und
   if ((await read($, refused)).includes(key)) return undefined
 
   const reasons: string[] = []
-  for (const { path, mayChange, text } of files) {
+  for (const { path, isRewritten, text } of files) {
     // A missing file lints as empty text, which finds nothing but tells
     // whether Vale runs: where it doesn't, the mod refuses no command.
     const linted = await lint($, { markdown: text ?? '' }, cwd)
     if (!linted) return undefined
     const found = Object.values(linted.byFile)[0] ?? []
-    if (text === undefined || mayChange) {
+    if (text === undefined || isRewritten) {
       reasons.push(
         `prose-lint can't tell what --body-file ${path} will post. Write the file in an earlier command, then pass its ` +
-          "literal absolute path, and don't name the file before the flag. Sent again, the same command posts it unlinted.",
+          'literal absolute path. Sent again, the same command posts it unlinted.',
       )
     } else if (found.length > 0) {
       reasons.push(
@@ -370,12 +370,13 @@ const refuse = async ($: EngineInterface, command: string): Promise<string | und
   return ['This command did not run.', ...reasons].join('\n')
 }
 
-// A heredoc, from its << to the line that ends it: $3 is the rest of the line
-// that opens it, which is still part of the command, and $4 its text.
-const HEREDOC = /<<-?[ \t]*\\?(['"]?)([\w-]+)\1([^\n]*)\n((?:[^]*?\n)??)[ \t]*\2(?=\n|$)/g
+// A heredoc, from its << to the line that ends it. $3 is the rest of the line
+// that opens it, which is still part of the command.
+const HEREDOC = /<<-?[ \t]*\\?(['"]?)([\w-]+)\1([^\n]*)\n(?:[^]*?\n)??[ \t]*\2(?=\n|$)/g
 
-// A comment, or one word as the shell splits them, with its quotes on.
-const WORD = /#[^\n]*|(?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"\;&|<>()])+/g
+// A comment, a redirect into a file, or one word as the shell splits them, with
+// its quotes on.
+const WORD = /#[^\n]*|>>?|(?:'[^']*'|"(?:\\[^]|[^"\\])*"|\\[^]|[^\s'"`\\;&|<>()])+/g
 
 const FLAG = '--body-file'
 
@@ -383,36 +384,33 @@ type BodyFile = {
   // As the command gives it, without quotes: a variable stays unexpanded, so
   // it names no file.
   path: string
-  // The command names the file before the flag too, as in `cat > body.md` then
-  // `gh pr create --body-file body.md`, so it may write the file first, and
-  // what the file holds now may not be what gets posted.
-  mayChange: boolean
+  // The command writes the file before it posts it, as in `cat > body.md` then
+  // `gh pr create --body-file body.md`, so what the file holds now is not what
+  // gets posted.
+  isRewritten: boolean
 }
 
 // The files a Bash command gives --body-file. It reads only this flag, and
 // only enough shell to tell the flag from text that mentions it, in quotes,
 // comments and heredocs. So it misses a flag inside a quoted substitution,
-// url="$(gh pr create …)". Reading the prose out of every git and gh flag took
-// 335 lines (PR #22).
+// url="$(gh pr create …)", and a write other than a redirect. Reading the prose
+// out of every git and gh flag took 335 lines (PR #22).
 const bodyFiles = (command: string): BodyFile[] => {
-  const files: BodyFile[] = []
-  const words = (command.replace(HEREDOC, '$3').replace(/\\\n/g, '').match(WORD) ?? []).filter(word => !word.startsWith('#'))
-  // What the command says ahead of each flag. A heredoc can be a script that
-  // writes the file, so its text counts too, wherever it sits.
-  const earlier = [...command.matchAll(HEREDOC)].map(heredoc => heredoc[4] ?? '')
-  words.forEach((word, index) => {
-    if (word === FLAG) return
+  // HEREDOC scans to the command's end for each << that opens no heredoc, such
+  // as a bit shift, so a command without the flag must not get that far.
+  if (!command.includes(FLAG)) return []
+  const words = command.replace(HEREDOC, '$3').replace(/\\\n/g, '').match(WORD) ?? []
+  return words.flatMap((word, index) => {
     const isValue = words[index - 1] === FLAG
-    if (!isValue && !word.startsWith(`${FLAG}=`)) {
-      earlier.push(unquote(word))
-      return
-    }
+    if (!isValue && !word.startsWith(`${FLAG}=`)) return []
     const path = unquote(isValue ? word : word.slice(FLAG.length + 1))
     // By its name alone, since a command can spell the folder another way: cd
     // first, or a variable.
-    files.push({ path, mayChange: earlier.some(text => text.includes(basename(path))) })
+    const isRewritten = words
+      .slice(0, index)
+      .some((other, at) => /^>>?$/.test(words[at - 1] ?? '') && basename(unquote(other)) === basename(path))
+    return [{ path, isRewritten }]
   })
-  return files
 }
 
 const unquote = (word: string): string => word.replace(/\\([^])|['"]/g, '$1')
