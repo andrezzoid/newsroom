@@ -49,9 +49,11 @@ const reports = atom({ plugin: 'prose-lint', key: 'reports' } as const, { config
 const open = atom({ plugin: 'prose-lint', key: 'open' } as const, [] as OpenAlert[])
 
 // Each command the mod refused, with the content its files had then. The same
-// pair sent again runs, which is how Claude keeps alerts. Every one stays for
+// pair sent again runs, which is how Claude keeps alerts. Each one stays for
 // the session, because parallel calls can refuse several before one comes back,
-// and a command that failed for another reason can come back twice.
+// and a command that failed for another reason can come back twice. The one
+// exception is a file the mod can't read, whose content the pair can't hold:
+// its command runs once, then gets refused again.
 const refused = atom({ plugin: 'prose-lint', key: 'refused' } as const, [] as string[])
 
 // The window /prose-lint stats reads, in days, today included.
@@ -343,7 +345,12 @@ const refuse = async ($: EngineInterface, command: string): Promise<string | und
     named.map(async file => ({ ...file, text: await readFile($, absolute(file.path, cwd)) })),
   )
   const key = JSON.stringify([command, ...files.map(file => file.text)])
-  if ((await read($, refused)).includes(key)) return undefined
+  if ((await read($, refused)).includes(key)) {
+    // Nothing shows whether a file the mod can't read changed since, so its
+    // refusal covers this resend only.
+    if (files.some(file => file.text === undefined)) await update($, refused, list => list.filter(other => other !== key))
+    return undefined
+  }
 
   const reasons: string[] = []
   for (const { path, isRewritten, text } of files) {

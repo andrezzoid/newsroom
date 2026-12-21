@@ -1449,3 +1449,15 @@ test('a command with thousands of << that open no heredoc runs without a wait', 
   expect(Date.now() - start).toBeLessThan(1000)
   expect(ran).toEqual([command])
 })
+
+test('a command whose path is a variable is refused again after the resend that ran', async ($, on) => {
+  const { ran } = bash(on, {})
+  const command = 'houston pr report 7 --body-file "$TMPDIR/report.md"'
+
+  await $.tool.call({ tool: 'Bash', command })
+  await $.tool.call({ tool: 'Bash', command })
+  const later = await $.tool.call({ tool: 'Bash', command })
+
+  expect(later.deny).toContain('earlier command')
+  expect(ran).toEqual([command])
+})
