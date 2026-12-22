@@ -48,6 +48,9 @@ const fakes = mkdtempSync(join(tmpdir(), "houston-fakes-"));
 symlinkSync(join(import.meta.dirname, "fake-vale.ts"), join(fakes, "vale"));
 after(() => rmSync(fakes, { recursive: true }));
 
+// Vale would also take the developer's config from this variable, even an empty one.
+delete process.env.VALE_CONFIG_PATH;
+
 const CLI = join(import.meta.dirname, "..", "scripts", "cli.ts");
 const FAKE_GH = join(import.meta.dirname, "fake-gh.ts");
 // The pr open suite's title, which the GIT_INDEX_FILE test reruns by name.
@@ -967,12 +970,25 @@ describe(PR_OPEN, () => {
   });
 
   describe("with the real Vale", () => {
-    // No user config: Vale looks for one under HOME and XDG_CONFIG_HOME.
+    // None of the developer's configs: Vale looks for them in these places.
     const real = () => ({
       PATH: process.env.PATH ?? "",
       HOME: dir,
       XDG_CONFIG_HOME: join(dir, "config"),
     });
+    // A config in a folder, with one rule of its own: write GitHub, not Github.
+    const config = (folder: string) => {
+      const style = join(folder, "styles", "Team");
+      mkdirSync(style, { recursive: true });
+      writeFileSync(
+        join(style, "Names.yml"),
+        "extends: existence\nmessage: \"Write GitHub, not '%s'.\"\nlevel: warning\ntokens:\n  - Github\n",
+      );
+      writeFileSync(
+        join(folder, ".vale.ini"),
+        "StylesPath = styles\nMinAlertLevel = suggestion\n[*.md]\nBasedOnStyles = Team\n",
+      );
+    };
     const open = (body: string, cwd: string) =>
       run(["pr", "open", "--title", "Do it", "--body-file", bodyFile(body)], real(), cwd);
 
@@ -1003,21 +1019,29 @@ describe(PR_OPEN, () => {
 
     test("lints with the project config in the current folder", async () => {
       const path = branch();
-      const style = join(path, "styles", "Team");
-      mkdirSync(style, { recursive: true });
-      writeFileSync(
-        join(style, "Names.yml"),
-        "extends: existence\nmessage: \"Write GitHub, not '%s'.\"\nlevel: warning\ntokens:\n  - Github\n",
-      );
-      writeFileSync(
-        join(path, ".vale.ini"),
-        "StylesPath = styles\nMinAlertLevel = suggestion\n[*.md]\nBasedOnStyles = Team\n",
-      );
+      config(path);
       const refused = await open("It really is on Github.", path);
       expect(refused.code).toBe(3);
       expect(refused.err).toContain("1:17 Team.Names: Write GitHub, not 'Github'.");
       expect(refused.err).not.toContain("Newsroom");
       expect((await open("It really is on GitHub.", path)).code).toBe(0);
+    });
+
+    test("lints with the user config where the project has none", async () => {
+      config(join(dir, "config", "vale"));
+      const r = await open("It really is on Github.", branch());
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("1:17 Team.Names: Write GitHub, not 'Github'.");
+      expect(r.err).not.toContain("Newsroom");
+    });
+
+    test("with a broken project config, posts and says so instead of using other rules", async () => {
+      const path = branch();
+      writeFileSync(join(path, ".vale.ini"), "broken\n");
+      const r = await open("It really does.", path);
+      expect(r.code).toBe(0);
+      expect(r.err).toContain("nothing checked the text");
+      expect(opened()).toHaveLength(1);
     });
   });
 

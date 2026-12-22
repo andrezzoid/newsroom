@@ -41,7 +41,13 @@ export function alertsIn(text: string): string[] {
   }
 }
 
+// Vale lints a text in well under a second. The limit, the mod's own, guards
+// against a hang, such as a project's rule whose regex backtracks.
+const TIMEOUT_MS = 60_000;
+
 // A config's sections match on the file's path, so the text gets one, though
 // no such file exists.
-const vale = (text: string, config: string[]): Ran =>
-  run("vale", [...config, `--path=${join(process.cwd(), "houston.md")}`, "--output", "JSON"], text);
+const vale = (text: string, config: string[]): Ran => {
+  const path = join(process.cwd(), "houston.md");
+  return run("vale", [...config, `--path=${path}`, "--output", "JSON"], text, TIMEOUT_MS);
+};
