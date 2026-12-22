@@ -1,5 +1,5 @@
-// End to end: the real CLI as a subprocess, a fake `gh`, a fake `claude`, and
-// a mock Linear.
+// End to end: the real CLI as a subprocess, a fake `gh`, a fake `vale`, a fake
+// `claude`, and a mock Linear.
 
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -15,7 +15,7 @@ import {
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { expectedSkills } from "../scripts/cli.ts";
 import { claimLog } from "../scripts/tickets.ts";
@@ -41,6 +41,12 @@ for (const name of spawnSync("git", ["rev-parse", "--local-env-vars"], { encodin
 // these tests start, reads neither: the commits set the name and email they need.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+
+// The developer's own Vale config would lint the bodies these tests post, so
+// run() puts this folder, with the fake vale in it, first on the CLI's PATH.
+const fakes = mkdtempSync(join(tmpdir(), "houston-fakes-"));
+symlinkSync(join(import.meta.dirname, "fake-vale.ts"), join(fakes, "vale"));
+after(() => rmSync(fakes, { recursive: true }));
 
 const CLI = join(import.meta.dirname, "..", "scripts", "cli.ts");
 const FAKE_GH = join(import.meta.dirname, "fake-gh.ts");
@@ -275,6 +281,7 @@ function run(
     cwd,
     env: {
       ...process.env,
+      PATH: `${fakes}${delimiter}${process.env.PATH}`,
       HOUSTON_GH: FAKE_GH,
       FAKE_GH_DIR: dir,
       HOUSTON_LINEAR_URL: linearUrl,
@@ -892,6 +899,128 @@ describe(PR_OPEN, () => {
     ];
   });
 
+  test("refuses a body with an alert before it pushes or opens anything, and names each alert", async () => {
+    const body = bodyFile("\nDoes it.\n\nIt really does.\nHonest, it really does.\n");
+    const r = await run(["pr", "open", "--title", "Do it", "--body-file", body], {}, branch());
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("4:4 Fake.Really: Cut 'really'.");
+    expect(r.err).toContain("5:12 Fake.Really: Cut 'really'.");
+    expect(r.err).toContain("--keep-alerts");
+    expect(pushedOrOpened()).toEqual([]);
+  });
+
+  test("--keep-alerts opens the pull request with the body unchanged", async () => {
+    const body = bodyFile("It really does.");
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body-file", body, "--keep-alerts"],
+      {},
+      branch(),
+    );
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(opened()[0]?.body).toBe("It really does.");
+  });
+
+  test("opens the pull request when its body has no alerts", async () => {
+    const body = bodyFile("It does.");
+    const r = await run(["pr", "open", "--title", "Do it", "--body-file", body], {}, branch());
+    expect(r.err).toBe("");
+    expect(r.code).toBe(0);
+    expect(opened()[0]?.body).toBe("It does.");
+  });
+
+  test("without Vale, opens the pull request and says that nothing checked the body", async () => {
+    // Only node, for the fake gh, and what the system has: no Vale.
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    symlinkSync(process.execPath, join(bin, "node"));
+    const r = await run(
+      ["pr", "open", "--title", "Do it", "--body", "It really does."],
+      { PATH: `${bin}:/usr/bin:/bin` },
+      branch(),
+    );
+    expect(r.code).toBe(0);
+    expect(r.err).toContain("nothing checked the text");
+    expect(opened()[0]?.body).toBe("It really does.");
+  });
+
+  // As a version manager's shim does with no version set, or a killed Vale.
+  test("when Vale breaks, opens the pull request and says why nothing checked the body", async () => {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    const path = branch();
+    for (const [script, reason] of [
+      ["echo no version set >&2; exit 1", "no version set"],
+      ["kill -9 $$", "exit 1"],
+    ] as const) {
+      writeFileSync(join(bin, "vale"), `#!/bin/sh\n${script}\n`);
+      chmodSync(join(bin, "vale"), 0o755);
+      const r = await run(
+        ["pr", "open", "--title", "Do it", "--body", "It really does."],
+        { PATH: `${bin}${delimiter}${process.env.PATH}` },
+        path,
+      );
+      expect(r.code).toBe(0);
+      expect(r.err).toContain(`nothing checked the text: ${reason}`);
+    }
+    expect(opened()).toHaveLength(2);
+  });
+
+  describe("with the real Vale", () => {
+    // No user config: Vale looks for one under HOME and XDG_CONFIG_HOME.
+    const real = () => ({
+      PATH: process.env.PATH ?? "",
+      HOME: dir,
+      XDG_CONFIG_HOME: join(dir, "config"),
+    });
+    const open = (body: string, cwd: string) =>
+      run(["pr", "open", "--title", "Do it", "--body-file", bodyFile(body)], real(), cwd);
+
+    test("lints with the bundled rules where there is no config", async () => {
+      // The dash is an error, on which Vale exits 1, and the adverb a warning.
+      const r = await open("It delves — in.\n\nIt really does.", branch());
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("1:11 Newsroom.EmDashes: ");
+      expect(r.err).toContain("3:4 Newsroom.Adverbs: ");
+      expect(pushedOrOpened()).toEqual([]);
+    });
+
+    // Markdown reads an indented paragraph as code, which Vale skips, but the
+    // command posts the body without its first indent.
+    test("lints an indented first paragraph as the prose it posts", async () => {
+      const r = await open("\n    It really does.\n", branch());
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("2:4 Newsroom.Adverbs: ");
+    });
+
+    // Vale quits on a missing config before it reads its input, which breaks
+    // the pipe once the body outgrows the pipe's buffer.
+    test("lints a body larger than a pipe's buffer", async () => {
+      const r = await open(`${"Fine.\n\n".repeat(30_000)}It really does.`, branch());
+      expect(r.code).toBe(3);
+      expect(r.err).toContain("60001:4 Newsroom.Adverbs: ");
+    });
+
+    test("lints with the project config in the current folder", async () => {
+      const path = branch();
+      const style = join(path, "styles", "Team");
+      mkdirSync(style, { recursive: true });
+      writeFileSync(
+        join(style, "Names.yml"),
+        "extends: existence\nmessage: \"Write GitHub, not '%s'.\"\nlevel: warning\ntokens:\n  - Github\n",
+      );
+      writeFileSync(
+        join(path, ".vale.ini"),
+        "StylesPath = styles\nMinAlertLevel = suggestion\n[*.md]\nBasedOnStyles = Team\n",
+      );
+      const refused = await open("It really is on Github.", path);
+      expect(refused.code).toBe(3);
+      expect(refused.err).toContain("1:17 Team.Names: Write GitHub, not 'Github'.");
+      expect(refused.err).not.toContain("Newsroom");
+      expect((await open("It really is on GitHub.", path)).code).toBe(0);
+    });
+  });
+
   test("without --title, exits 64 with the usage", async () => {
     const r = await run(["pr", "open", "--body", "Does it."], {}, branch());
     expect(r.code).toBe(64);
@@ -1335,6 +1464,15 @@ describe("Linear tickets", () => {
     expect(ops("HoustonRemoveLabel").map((v) => v.labelId)).toEqual(["lbl-0", "lbl-1"]);
     expect(ops("HoustonAddLabel")).toEqual([{ id: "uuid-1", labelId: "lbl-ready-for-human" }]);
     expect(ops("HoustonUpdate")[0]?.input).toEqual({ stateId: "s-todo" });
+  });
+
+  test("hold posts no comment and changes no label when its report has an alert", async () => {
+    const report = file("report.md", "## Handed back · it cannot hold\n\nIt really cannot.");
+    const r = await run(["mission", "hold", "ENG-1", "--body-file", report]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("3:4 Fake.Really: Cut 'really'.");
+    // Every op the mock Linear takes that is not a read.
+    expect(linearCalls.filter((c) => /Comment|Label|Update|Create/.test(c.op))).toEqual([]);
   });
 
   test("hold and revise post only a report of their own kind", async () => {
@@ -2439,14 +2577,38 @@ test("a flag the help gives no value takes none, and one it gives a value needs 
   }
 });
 
+test("each command that posts text refuses a --body with an alert, and its help lists --keep-alerts", async () => {
+  const body = ["--body", "It really does."];
+  const calls: [string, ...string[]][] = [
+    ["mission followup", "--from", "ENG-1", "--title", "T"],
+    ["mission revise", "ENG-1"],
+    ["mission hold", "ENG-1"],
+    ["pr reply", "7", "--repo", "o/r", "--comment", "5"],
+    ["pr open", "--title", "T"],
+    ["pr report", "7", "--repo", "o/r"],
+  ];
+  const help = (await run(["--help"])).out.split("\n");
+  // The list above is every command whose usage takes a body.
+  const posting = help.filter((l) => l.includes("--body"));
+  expect(posting).toHaveLength(calls.length);
+  for (const [command, ...args] of calls) {
+    const r = await run([...command.split(" "), ...args, ...body]);
+    expect(r.code).toBe(3);
+    expect(r.err).toContain("1:4 Fake.Really: Cut 'really'.");
+    expect(posting.find((l) => l.includes(`houston ${command} `))).toContain("[--keep-alerts]");
+  }
+  expect(ghCalls().filter((c) => c.args.includes("POST"))).toEqual([]);
+  expect(linearCalls).toEqual([]);
+});
+
 test("a wrong call prints its own command's usage line from the help", async () => {
   const r = await run(["mission", "revise", "ENG-1"]);
   expect(r.code).toBe(64);
   expect(r.err).toBe(
-    "usage: houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)\n",
+    "usage: houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F) [--keep-alerts]\n",
   );
   expect((await run(["--help"])).out).toContain(
-    "houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)",
+    "houston mission revise <ID> [--repo o/r] (--body TEXT | --body-file F) [--keep-alerts]",
   );
 });
 

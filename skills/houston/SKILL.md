@@ -71,4 +71,5 @@ Run each step's skill. Call the Skill tool with it, or, for a skill only the use
 - **A plan change the user agreed:** `houston mission revise <ID> --body-file <report>`, with a `Revised ·` title.
 - **Follow-ups:** file each one beside the ticket or pull request, where triage picks it up: `houston mission followup --from <ID> --title <title> --body-file <file>`.
 - **Waiting on a pull request, when your harness can't watch one itself:** a monitor on `houston pr watch <PR>`, which prints a line per change.
+- **Alerts:** each command that posts text lints it with Vale first. Exit 3 with a list of alerts means it posted nothing: fix the text and run the command again. Pass `--keep-alerts` only when every alert left is false or sits in words you may not change, such as a quote.
 - **Merge:** only `houston pr merge <PR>`. It runs the go/no-go poll first: a no-go exits 3 and names each blocker. After a go it merges and clears its ticket's labels.

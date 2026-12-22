@@ -12,6 +12,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import * as forge from "./forge.ts";
 import { type BlockerCode, byAgent, fingerprint, mergeBlockers, type Status } from "./pr.ts";
 import { inCloud } from "./proc.ts";
+import { alertsIn } from "./prose.ts";
 import {
   CLAIMED_LABEL,
   claimable,
@@ -143,11 +144,27 @@ async function fromEach<T>(trackers: Tracker[], ask: (t: Tracker) => Promise<T[]
 
 const openTickets = (repo: string | null) => fromEach(trackersFor(repo), (t) => t.open());
 
-// The text of a report or reply, from --body-file or --body.
+// The text a command posts, from --body-file or --body. Every command that
+// posts text reads it here before it writes anything, so text with alerts
+// stops the command with nothing posted, unless --keep-alerts lets it through.
 function bodyArg(a: Args): string {
   const file = str(a.flags["body-file"]);
-  const body = (file ? readFileSync(file, "utf8") : (str(a.flags.body) ?? "")).trim();
+  const text = file ? readFileSync(file, "utf8") : (str(a.flags.body) ?? "");
+  const body = text.trim();
   if (!body) throw new Usage();
+  // Lints the body as posted, below the blank lines that the trim took off its
+  // top, so each alert names its line in the file.
+  const above = text.slice(0, text.indexOf(body)).replace(/[^\n]/g, "");
+  const alerts = a.flags["keep-alerts"] ? [] : alertsIn(above + body);
+  if (alerts.length)
+    throw new Exit(
+      3,
+      [
+        "posted nothing: Vale has alerts on the text, each at its line:column",
+        ...alerts.map((alert) => `  ${alert}`),
+        "Fix them, or run the command again with --keep-alerts to post the text as it is.",
+      ].join("\n"),
+    );
   return body;
 }
 
@@ -877,6 +894,9 @@ async function preflight(a: Args) {
 
 type Command = { usage: string; about: string; run: (a: Args) => Promise<number> };
 
+// What bodyArg reads, in the usage line of every command that posts text.
+const BODY = "(--body TEXT | --body-file F) [--keep-alerts]";
+
 // Every command, its usage line and what it does. The help, the usage a
 // wrong call prints, the flags each command takes and the flags that take no
 // value all come from here.
@@ -912,17 +932,17 @@ const COMMANDS: Record<string, Command> = {
     run: missionStart,
   },
   "mission followup": {
-    usage: "mission followup --from <ID> [--repo o/r] --title T (--body TEXT | --body-file F)",
+    usage: `mission followup --from <ID> [--repo o/r] --title T ${BODY}`,
     about: "file a follow-up beside the ticket or pull request, unlabelled, for triage",
     run: missionFollowup,
   },
   "mission revise": {
-    usage: "mission revise <ID> [--repo o/r] (--body TEXT | --body-file F)",
+    usage: `mission revise <ID> [--repo o/r] ${BODY}`,
     about: 'post a "Revised ·" report, which joins the plan',
     run: missionRevise,
   },
   "mission hold": {
-    usage: "mission hold <ID> [--repo o/r] (--body TEXT | --body-file F)",
+    usage: `mission hold <ID> [--repo o/r] ${BODY}`,
     about: `hand it back: post a "Handed back ·" report and relabel it ${HUMAN_LABEL}`,
     run: missionHold,
   },
@@ -937,7 +957,7 @@ const COMMANDS: Record<string, Command> = {
     run: prWatch,
   },
   "pr reply": {
-    usage: "pr reply [PR] [--repo o/r] --comment ID (--body TEXT | --body-file F) [--resolve]",
+    usage: `pr reply [PR] [--repo o/r] --comment ID ${BODY} [--resolve]`,
     about:
       "reply in a review comment's thread, with the Claude Code footer; --resolve also resolves the thread",
     run: prReply,
@@ -948,13 +968,13 @@ const COMMANDS: Record<string, Command> = {
     run: prResolve,
   },
   "pr open": {
-    usage: "pr open [--ticket <ticket or issue ID>] --title T (--body TEXT | --body-file F)",
+    usage: `pr open [--ticket <ticket or issue ID>] --title T ${BODY}`,
     about:
       "push the branch and open a pull request to the default branch; --ticket ends the body with the ticket's closes line",
     run: prOpen,
   },
   "pr report": {
-    usage: "pr report [PR] [--repo o/r] (--body TEXT | --body-file F)",
+    usage: `pr report [PR] [--repo o/r] ${BODY}`,
     about: "post a report on the pull request; a hand-back turns it into a draft",
     run: prReport,
   },
@@ -1001,6 +1021,9 @@ const HELP = `houston: the facts and gates that fly a ticket to a merged pull re
 A mission is a ticket: ENG-123 (Linear), owner/repo#123 (GitHub Issues), or #123 inside a clone.
 
 ${Object.values(COMMANDS).map(helpEntry).join("\n")}
+
+Alerts: Vale lints the text before a command posts it. On any alert the command posts nothing
+and exits 3; --keep-alerts posts the text as it is.
 
 Trackers: Linear when LINEAR_API_KEY is set (or \`linear auth login\` locally); GitHub Issues for
 the repos in HOUSTON_GITHUB_REPOS, and for a repo whose CLAUDE.md or AGENTS.md says
