@@ -23,12 +23,13 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
        The plan, verbatim:
        <the spec, the ticket or the instruction, exactly as written>
 
-    Cloud sessions can lack the `poke-holes-reviewer` type, under that name and under a plugin's, as `newsroom:poke-holes-reviewer`, or refuse its worktree isolation. In either case spawn one `general-purpose` agent per lens instead, on the model and effort the definition's frontmatter names or the nearest the session offers. It starts in your working tree, so put these lines above its prompt, with the paths filled in:
+    Cloud sessions can lack the `poke-holes-reviewer` type, under that name and under a plugin's, as `newsroom:poke-holes-reviewer`, or refuse its worktree isolation. In either case spawn one `general-purpose` agent per lens instead, on the model and effort the definition's frontmatter names or the nearest the session offers. Nothing isolates it, so put these lines above its prompt, with the values filled in:
 
        Read <this skill's folder>/../../agents/poke-holes-reviewer.md and follow it. Spawn no agents.
-       You make the worktree it speaks of: d=$(mktemp -d "${TMPDIR:-/tmp}/review.XXXXXX") && git -C <repo path> worktree add --detach "$d" <commit> && echo "$d"
-       Start every command with cd <that folder> &&, since the repo path is the author's working tree. If you can't read the definition or add the worktree, reply with the error and stop.
-       Before you reply, paste each test that proves a break under your rows, then run git -C <repo path> worktree remove --force <that folder>
+       Its worktree is a clone you make: d=$(mktemp -d "${TMPDIR:-/tmp}/review.XXXXXX") && git clone -q <repo path> "$d" && git -C "$d" remote set-url origin <the repo's origin URL> && git -C "$d" checkout -q --detach <commit> && echo "$d"
+       Your shell starts in the author's working tree, and may go back there after each command. Start every command and every script with cd <your clone> || exit 1, and give each script a full path to any other folder it makes. If you can't read the definition or make the clone, reply with the error and stop.
+
+    Once they reply, check that `git status -sb` and `git rev-parse HEAD` in your own tree still print what they did before, and name any change to the user.
 
     Cold's prompt carries the plan's problem statement instead of the plan. Keep your summary, suspicions and reading of the plan out of every prompt: they carry the guesses this review exists to catch. On a run after fixes, scope the prompt to the repaired area plus the acceptance tests, and leave the previous table out: confirming a list is how the list gets gamed. Done when every reviewer has replied. Wait for any still running: one that hasn't replied when the session ends loses its findings but looks like a finished check.
 
@@ -42,4 +43,4 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
 
 3. Call the Skill tool with "protocol-dispositions" and give every failing row and every finding a disposition. Done when every row that needs a disposition has one.
 
-If you can't spawn reviewers, or one replies with an error instead of its review, call the Skill tool with "protocol-report" and hand back, naming each lens that didn't run. A review you narrate yourself looks like one and isn't.
+If you can't spawn reviewers, or a lens gets an error instead of a review twice, call the Skill tool with "protocol-report" and hand back, naming each lens that didn't run. A review you narrate yourself looks like one and isn't.

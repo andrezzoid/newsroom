@@ -1844,24 +1844,16 @@ describe("GitHub Issues tickets", () => {
     expect(json<Mission>(r.out).id).toBe("o/r#12");
   });
 
-  test("in a repo HOUSTON_GITHUB_REPOS lists, a bare 12 is issue #12", async () => {
-    const r = await run(["mission", "show", "12", "--repo", "o/r", "--json"], gh);
-    expect(r.err).toBe("");
-    expect(json<Mission>(r.out).id).toBe("o/r#12");
-  });
-
   // HOUSTON_GITHUB_REPOS is one list for a whole cloud environment, so it can
-  // still name a repository that moved to Linear.
-  for (const repos of ["", "o/r"])
-    test(`inside a clone whose tracker is Linear, a bare 12 fails on the id, with HOUSTON_GITHUB_REPOS "${repos}"`, async () => {
-      const path = clone();
-      writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: Linear\n");
-      const env = { LINEAR_API_KEY: "", HOUSTON_GITHUB_REPOS: repos };
-      const r = await run(["mission", "show", "12"], env, path);
-      expect(r.code).toBe(1);
-      expect(r.err).toContain("12 names no ticket here");
-      expect(r.err).toContain("as ENG-123");
-    });
+  // still name a repository that moved to Linear. The Tracker line decides.
+  test("inside a clone whose tracker is Linear, a bare 12 fails on the id", async () => {
+    const path = clone();
+    writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: Linear\n");
+    const r = await run(["mission", "show", "12"], gh, path);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("12 names no ticket here");
+    expect(r.err).toContain("as ENG-123");
+  });
 
   test("outside a clone, a bare 12 asks for the repository, as #12 does", async () => {
     const r = await run(["mission", "show", "12"], gh);

@@ -33,18 +33,18 @@ export function trackerOf(id: string): TrackerName | null {
 }
 
 // "#12" means issue 12 of the repository at hand, and so does a bare "12"
-// when that repository's tickets live in GitHub Issues. Elsewhere a bare number
-// names no ticket, and it fails here, on the id: passed on, it would reach
-// Linear, whose error hides what is wrong. The message says what Houston looked
-// for, not that the repository lacks it, since repoTracker answers null for a
-// file it could not read too. It leaves out the "#12" form, which a shell reads
-// as a comment.
+// when that repository's Tracker line names GitHub Issues. Elsewhere a bare
+// number names no ticket, and it fails here, on the id: passed on, it would
+// reach Linear, whose error hides what is wrong. The message says what Houston
+// looked for, not that the repository lacks it, since repoTracker answers null
+// for a file it could not read too. It leaves out the "#12" form, which a shell
+// reads as a comment.
 export function normalizeId(id: string, repo: string | null): string {
   const bare = IS_BARE.test(id);
   if (bare || IS_SHORT.test(id)) {
     if (!repo)
       throw new Error(`${id} needs a repository: pass --repo owner/name or run inside a clone`);
-    if (bare && !usesGithubIssues(repo))
+    if (bare && repoTracker(repo)?.tracker !== "github")
       throw new Error(
         `${id} names no ticket here: a bare number needs a repository whose CLAUDE.md or AGENTS.md names GitHub Issues as its tracker, and houston read no such line for ${repo}. Name a Linear issue by its key, as ENG-123, and a GitHub issue as ${repo}#${id}`,
       );
@@ -69,15 +69,6 @@ export function githubRepos(extra: string[] = []): string[] {
     .map((r) => r.trim())
     .filter(Boolean);
   return [...new Set([...env, ...extra].map((r) => r.toLowerCase()))];
-}
-
-// Whether a repository's tickets live in GitHub Issues. Its own Tracker line
-// decides (see repoTracker). HOUSTON_GITHUB_REPOS answers only for a repository
-// that names no tracker, since one list can serve many repositories and outlive
-// a move to Linear.
-export function usesGithubIssues(repo: string): boolean {
-  const named = repoTracker(repo)?.tracker;
-  return named ? named === "github" : githubRepos().includes(repo.toLowerCase());
 }
 
 export function trackerFor(id: string): Tracker {
