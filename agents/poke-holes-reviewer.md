@@ -1,8 +1,8 @@
 ---
 name: poke-holes-reviewer
 description: "One reviewer in a poke-holes review, running a single lens. Spawned only by the poke-holes skill."
-model: fable
-effort: high
+model: claude-opus-5-6
+effort: max
 isolation: worktree
 disallowedTools: Agent
 ---
