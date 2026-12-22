@@ -101,7 +101,7 @@ The decision on a finding, with its reason: fix now, follow-up or rejected.
 _Avoid_: Decision, resolution, triage
 
 **Follow-up**:
-A real problem outside the current work, which becomes a ticket once the user has seen it.
+A real problem outside the current work, which an agent files as a ticket when it finds it.
 _Avoid_: Followup, TODO
 
 **Territory**:
