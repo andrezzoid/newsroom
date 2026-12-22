@@ -12,6 +12,7 @@ import { currentRepo, parseRepo, readRepoFile, repoRoot } from "../forge.ts";
 import { GithubTracker } from "./github.ts";
 import { LinearTracker, linearTeams, linearToken } from "./linear.ts";
 import {
+  GITHUB_BARE_ISSUE,
   GITHUB_ISSUE,
   GITHUB_SHORT_ISSUE,
   githubId,
@@ -21,7 +22,7 @@ import {
 } from "./types.ts";
 
 const IS_SHORT = new RegExp(`^${GITHUB_SHORT_ISSUE}$`);
-const IS_NUMBER = /^\d+$/;
+const IS_BARE = new RegExp(`^${GITHUB_BARE_ISSUE}$`);
 const IS_GITHUB = new RegExp(`^(?:${GITHUB_ISSUE}|${GITHUB_SHORT_ISSUE})$`);
 const IS_LINEAR = new RegExp(`^${LINEAR_KEY}$`);
 
@@ -32,22 +33,22 @@ export function trackerOf(id: string): TrackerName | null {
 }
 
 // "#12" means issue 12 of the repository at hand, and so does a bare "12"
-// when that repository tracks its tickets in GitHub Issues. Anywhere else a
-// bare number names no ticket, and it fails here, on the id: passed on, it
-// would reach Linear, whose error hides what is wrong. The message states the
-// rule because repoTracker answers null both for a repository that names no
-// tracker and for one it could not read.
+// when that repository's tickets live in GitHub Issues. Elsewhere a bare number
+// names no ticket, and it fails here, on the id: passed on, it would reach
+// Linear, whose error hides what is wrong. The message says what Houston looked
+// for, not that the repository lacks it, since repoTracker answers null for a
+// file it could not read too. It leaves out the "#12" form, which a shell reads
+// as a comment.
 export function normalizeId(id: string, repo: string | null): string {
-  if (IS_NUMBER.test(id)) {
-    if (usesGithubIssues(repo)) return githubId(`#${id}`, repo);
-    throw new Error(
-      `${id} names no ticket here: a bare number works only where CLAUDE.md, AGENTS.md or HOUSTON_GITHUB_REPOS puts the repository's tickets in GitHub Issues. Name a Linear issue by its key, as ENG-${id}, and a GitHub issue as #${id} or owner/name#${id}`,
-    );
-  }
-  if (IS_SHORT.test(id)) {
+  const bare = IS_BARE.test(id);
+  if (bare || IS_SHORT.test(id)) {
     if (!repo)
       throw new Error(`${id} needs a repository: pass --repo owner/name or run inside a clone`);
-    return githubId(id, repo);
+    if (bare && !usesGithubIssues(repo))
+      throw new Error(
+        `${id} names no ticket here: a bare number needs a repository whose CLAUDE.md or AGENTS.md names GitHub Issues as its tracker, and houston read no such line for ${repo}. Name a Linear issue by its key, as ENG-123, and a GitHub issue as ${repo}#${id}`,
+      );
+    return githubId(bare ? `#${id}` : id, repo);
   }
   return trackerOf(id) === "linear" ? id.toUpperCase() : id;
 }
@@ -70,14 +71,13 @@ export function githubRepos(extra: string[] = []): string[] {
   return [...new Set([...env, ...extra].map((r) => r.toLowerCase()))];
 }
 
-// Whether a repository's tickets live in GitHub Issues: HOUSTON_GITHUB_REPOS
-// lists it, or its own instructions say so (see repoTracker). The env list is
-// asked first, since repoTracker may read the file from GitHub.
-export function usesGithubIssues(repo: string | null): repo is string {
-  return (
-    !!repo &&
-    (githubRepos().includes(repo.toLowerCase()) || repoTracker(repo)?.tracker === "github")
-  );
+// Whether a repository's tickets live in GitHub Issues. Its own Tracker line
+// decides (see repoTracker). HOUSTON_GITHUB_REPOS answers only for a repository
+// that names no tracker, since one list can serve many repositories and outlive
+// a move to Linear.
+export function usesGithubIssues(repo: string): boolean {
+  const named = repoTracker(repo)?.tracker;
+  return named ? named === "github" : githubRepos().includes(repo.toLowerCase());
 }
 
 export function trackerFor(id: string): Tracker {

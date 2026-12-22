@@ -42,8 +42,8 @@ import {
   normalizeId,
   notATicket,
   repoTracker,
-  usesGithubIssues,
   trackerFor,
+  usesGithubIssues,
 } from "./trackers/index.ts";
 import { NotFound, type Ticket, type Tracker } from "./trackers/types.ts";
 
@@ -105,8 +105,9 @@ function repoArg(a: Args): string | null {
   return repo;
 }
 
-// A repository whose instructions name GitHub Issues joins the GitHub tracker.
-const trackersIn = (repo: string | null) => enabledTrackers(usesGithubIssues(repo) ? [repo] : []);
+// A repository whose tickets live in GitHub Issues joins the GitHub tracker.
+const trackersIn = (repo: string | null) =>
+  enabledTrackers(repo && usesGithubIssues(repo) ? [repo] : []);
 
 function trackersFor(repo: string | null): Tracker[] {
   const trackers = trackersIn(repo);
