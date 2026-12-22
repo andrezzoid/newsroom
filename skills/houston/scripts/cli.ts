@@ -42,6 +42,7 @@ import {
   normalizeId,
   notATicket,
   repoTracker,
+  usesGithubIssues,
   trackerFor,
 } from "./trackers/index.ts";
 import { NotFound, type Ticket, type Tracker } from "./trackers/types.ts";
@@ -105,8 +106,7 @@ function repoArg(a: Args): string | null {
 }
 
 // A repository whose instructions name GitHub Issues joins the GitHub tracker.
-const trackersIn = (repo: string | null) =>
-  enabledTrackers(repo && repoTracker(repo)?.tracker === "github" ? [repo] : []);
+const trackersIn = (repo: string | null) => enabledTrackers(usesGithubIssues(repo) ? [repo] : []);
 
 function trackersFor(repo: string | null): Tracker[] {
   const trackers = trackersIn(repo);
@@ -998,7 +998,8 @@ function helpEntry(c: Command): string {
 
 const HELP = `houston: the facts and gates that fly a ticket to a merged pull request
 
-A mission is a ticket: ENG-123 (Linear), owner/repo#123 (GitHub Issues), or #123 inside a clone.
+A mission is a ticket: ENG-123 (Linear), owner/repo#123 (GitHub Issues), or #123 inside a clone,
+and 123 there too when the clone's tickets live in GitHub Issues.
 
 ${Object.values(COMMANDS).map(helpEntry).join("\n")}
 

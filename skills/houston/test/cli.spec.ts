@@ -35,13 +35,6 @@ for (const name of spawnSync("git", ["rev-parse", "--local-env-vars"], { encodin
   delete process.env[name];
 }
 
-// The developer's global or system git config may sign every commit, through
-// 1Password say, and then each throwaway commit these tests make would ask the
-// signer, stalling the gates while it is locked. So git, here and in every CLI
-// these tests start, reads neither: the commits set the name and email they need.
-process.env.GIT_CONFIG_GLOBAL = "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
-
 const CLI = join(import.meta.dirname, "..", "scripts", "cli.ts");
 const FAKE_GH = join(import.meta.dirname, "fake-gh.ts");
 // The pr open suite's title, which the GIT_INDEX_FILE test reruns by name.
@@ -1085,14 +1078,10 @@ describe(PR_OPEN, () => {
 // clone's own, so a regression can't push or switch branches in the real one.
 // It sits outside that suite, or the child would start it again, and so on.
 test("the pull request tests pass under a git hook's GIT_INDEX_FILE, and leave that index as it was", () => {
-  // Git opens a clone another user owns only where safe.directory allows it,
-  // and these tests read no global config that could: allow it here, for this
-  // one read of the clone whose code is already running.
-  const real = spawnSync(
-    "git",
-    ["-c", "safe.directory=*", "rev-parse", "--path-format=absolute", "--git-path", "index"],
-    { cwd: import.meta.dirname, encoding: "utf8" },
-  ).stdout.trim();
+  const real = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-path", "index"], {
+    cwd: import.meta.dirname,
+    encoding: "utf8",
+  }).stdout.trim();
   const caller = mkdtempSync(join(tmpdir(), "houston-caller-"));
   spawnSync("git", ["init", "-q", caller]);
   const index = join(caller, "index");
@@ -1834,6 +1823,29 @@ describe("GitHub Issues tickets", () => {
       gh,
     );
     expect(json<Mission>(pr.out).id).toBe("o/r#12");
+  });
+
+  test("inside a clone whose tracker is GitHub Issues, a bare 12 is issue #12", async () => {
+    const path = clone();
+    writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: GitHub Issues\n");
+    const r = await run(["mission", "show", "12", "--json"], { LINEAR_API_KEY: "" }, path);
+    expect(r.err).toBe("");
+    expect(json<Mission>(r.out).id).toBe("o/r#12");
+  });
+
+  test("in a repo HOUSTON_GITHUB_REPOS lists, a bare 12 is issue #12", async () => {
+    const r = await run(["mission", "show", "12", "--repo", "o/r", "--json"], gh);
+    expect(r.err).toBe("");
+    expect(json<Mission>(r.out).id).toBe("o/r#12");
+  });
+
+  test("inside a clone whose tracker is Linear, a bare 12 fails on the id", async () => {
+    const path = clone();
+    writeFileSync(join(path, "CLAUDE.md"), "# R\n\n## Agent skills\n\nTracker: Linear\n");
+    const r = await run(["mission", "show", "12"], { LINEAR_API_KEY: "" }, path);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("12 names no ticket here");
+    expect(r.err).toContain("as ENG-12");
   });
 
   test("show is in babysit while a pull request from its branch is open", async () => {
