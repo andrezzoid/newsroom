@@ -30,6 +30,8 @@ Done means every acceptance criterion has deterministic proof, every gate the re
 
 7. Call the Skill tool with "code-review" (args: max), "security-review" and "complexity-red-flags", then call it with "protocol-dispositions" and give every finding a disposition. Done when each has returned its findings, or you have recorded why it does not apply, and every finding has a disposition.
 
+    - `security-review` diffs against `origin/HEAD`, which a fresh cloud clone lacks. Before you call it, run `git rev-parse -q --verify origin/HEAD || git remote set-head origin --auto`.
+
 8. Call the Skill tool with "poke-holes" on the final solution. Done when a fresh pass over every fix that changes behaviour finds no new fix-now finding.
 
 9. Run every gate the repository defines. Done when every gate passes.

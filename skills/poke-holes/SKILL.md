@@ -23,6 +23,13 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
        The plan, verbatim:
        <the spec, the ticket or the instruction, exactly as written>
 
+    When the session has no `poke-holes-reviewer` type, or refuses to spawn it, as cloud sessions do, spawn one `general-purpose` agent per lens instead, on the model and effort the definition's frontmatter names or the nearest the session offers. It starts in your working tree, so put these lines above its prompt, with the paths filled in:
+
+       Read <this skill's folder>/../../agents/poke-holes-reviewer.md and follow it. Spawn no agents.
+       You make the worktree it speaks of: d=$(mktemp -d) && git -C <repo path> worktree add --detach "$d" <commit> && echo "$d"
+       Start every command with cd <that folder> &&, since the repo path is the author's working tree. If the worktree can't be added, reply with the error and stop.
+       Before you reply, run git -C <repo path> worktree remove --force <that folder>
+
     Cold's prompt carries the plan's problem statement instead of the plan. Keep your summary, suspicions and reading of the plan out of every prompt: they carry the guesses this review exists to catch. On a run after fixes, scope the prompt to the repaired area plus the acceptance tests, and leave the previous table out: confirming a list is how the list gets gamed. Done when every reviewer has replied. Wait for any still running: one that hasn't replied when the session ends loses its findings but looks like a finished check.
 
 2. Merge their rows into one table. Above it, name the target, the commit the reviewers checked and the lenses that ran. Every assumption or acceptance criterion gets a row, and holds only when no reviewer broke it. Every other finding gets a row after them, and on a plan so does every place where Cold's picture and the plan disagree. Done when every assumption or criterion has a row.
@@ -35,4 +42,4 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
 
 3. Call the Skill tool with "protocol-dispositions" and give every failing row and every finding a disposition. Done when every row that needs a disposition has one.
 
-If you can't spawn reviewers, call the Skill tool with "protocol-report" and hand back: no review ran. A review you narrate yourself looks like one and isn't.
+If you can't spawn either kind of agent, call the Skill tool with "protocol-report" and hand back: no review ran. A review you narrate yourself looks like one and isn't.
