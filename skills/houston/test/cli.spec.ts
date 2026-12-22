@@ -954,7 +954,8 @@ describe(PR_OPEN, () => {
     const path = branch();
     for (const [script, reason] of [
       ["echo no version set >&2; exit 1", "no version set"],
-      ["kill -9 $$", "exit 1"],
+      // It reads its input first, or the write to it could fail before the kill.
+      ["cat >/dev/null; kill -9 $$", "exit 1"],
     ] as const) {
       writeFileSync(join(bin, "vale"), `#!/bin/sh\n${script}\n`);
       chmodSync(join(bin, "vale"), 0o755);
