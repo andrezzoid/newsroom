@@ -45,5 +45,5 @@ For when you finish. Leave out a field with nothing in it.
 **Deviations:** <each: what the plan said, what you did, why, whether its acceptance criterion holds>
 **Unverified:** <each claim neither a test nor a script could prove, and why>
 **Decisions:** <each: the call, the option not taken>
-**Follow-ups:** <each: a link to its ticket, new or existing>
+**Follow-ups:** <each: its title, linked to its ticket, new or existing>
 ```
