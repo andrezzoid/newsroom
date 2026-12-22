@@ -29,9 +29,9 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
        Its worktree is a clone you make: d=$(mktemp -d "${TMPDIR:-/tmp}/review.XXXXXX") && git clone -q <repo path> "$d" && git -C "$d" remote set-url origin <the repo's origin URL> && git -C "$d" checkout -q --detach <commit> && echo "$d"
        Your shell starts in the author's working tree, and may go back there after each command. Start every command and every script with cd <your clone> || exit 1, and give each script a full path to any other folder it makes. If you can't read the definition or make the clone, reply with the error and stop.
 
-    Once they reply, check that `git status -sb` and `git rev-parse HEAD` in your own tree still print what they did before, and name any change to the user.
+    Note what `git status -sb` and `git rev-parse HEAD` print in your own tree before you spawn them. Once they reply, check that both still print the same, and name any change to the user.
 
-    Cold's prompt carries the plan's problem statement instead of the plan. Keep your summary, suspicions and reading of the plan out of every prompt: they carry the guesses this review exists to catch. On a run after fixes, scope the prompt to the repaired area plus the acceptance tests, and leave the previous table out: confirming a list is how the list gets gamed. Done when every reviewer has replied. Wait for any still running: one that hasn't replied when the session ends loses its findings but looks like a finished check.
+    Cold's prompt carries the plan's problem statement instead of the plan. Keep your summary, suspicions and reading of the plan out of every prompt: they carry the guesses this review exists to catch. On a run after fixes, scope the prompt to the repaired area plus the acceptance tests, and leave the previous table out: confirming a list is how the list gets gamed. Spawn a reviewer once more when it replies with an error instead of a review. Done when every reviewer has replied. Wait for any still running: one that hasn't replied when the session ends loses its findings but looks like a finished check.
 
 2. Merge their rows into one table. Above it, name the target, the commit the reviewers checked and the lenses that ran. Every assumption or acceptance criterion gets a row, and holds only when no reviewer broke it. Every other finding gets a row after them, and on a plan so does every place where Cold's picture and the plan disagree. Done when every assumption or criterion has a row.
 
@@ -43,4 +43,4 @@ Scale the lenses to the stakes, never to zero. A small solution might get one re
 
 3. Call the Skill tool with "protocol-dispositions" and give every failing row and every finding a disposition. Done when every row that needs a disposition has one.
 
-If you can't spawn reviewers, or a lens gets an error instead of a review twice, call the Skill tool with "protocol-report" and hand back, naming each lens that didn't run. A review you narrate yourself looks like one and isn't.
+If you can't spawn reviewers, or a lens gets an error on its second try too, call the Skill tool with "protocol-report" and hand back, naming each lens that didn't run. A review you narrate yourself looks like one and isn't.

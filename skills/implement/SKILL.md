@@ -30,7 +30,7 @@ Done means every acceptance criterion has deterministic proof, every gate the re
 
 7. Call the Skill tool with "code-review" (args: max), "security-review" and "complexity-red-flags", then call it with "protocol-dispositions" and give every finding a disposition. Done when each has returned its findings, or you have recorded why it does not apply, and every finding has a disposition.
 
-    - "code-review" and "security-review" diff from where the branch left `origin/HEAD`, which a cloud clone can lack, along with the history back to that point. Before you call them, run `git merge-base origin/HEAD HEAD || git fetch -q --depth=2147483647 origin +HEAD:refs/remotes/origin/HEAD`, which fetches the default branch in full only when that point is missing.
+    - "code-review" and "security-review" diff from where the branch left `origin/HEAD`. A cloud clone can lack that ref, or the history back to that point. Before you call them, run `git fetch -q --depth=2147483647 origin +HEAD:refs/remotes/origin/HEAD`, which brings both up to date.
 
 8. Call the Skill tool with "poke-holes" on the final solution. Done when a fresh pass over every fix that changes behaviour finds no new fix-now finding.
 

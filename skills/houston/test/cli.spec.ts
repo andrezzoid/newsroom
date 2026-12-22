@@ -1855,6 +1855,12 @@ describe("GitHub Issues tickets", () => {
     expect(r.err).toContain("as ENG-123");
   });
 
+  test("a repository that only HOUSTON_GITHUB_REPOS names takes no bare 12", async () => {
+    const r = await run(["mission", "show", "12"], gh, clone());
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("12 names no ticket here");
+  });
+
   test("outside a clone, a bare 12 asks for the repository, as #12 does", async () => {
     const r = await run(["mission", "show", "12"], gh);
     expect(r.code).toBe(1);
