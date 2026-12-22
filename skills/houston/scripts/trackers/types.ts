@@ -91,8 +91,8 @@ export interface Tracker {
   get(id: string): Promise<{ ticket: Ticket; comments: TicketComment[] }>;
   // Only the comments, for a caller that already holds the ticket from open().
   comments(id: string): Promise<TicketComment[]>;
-  // The claim: label it in-progress, mark it started where the tracker has
-  // states, and assign the viewer only when nobody is assigned: the assignee
+  // The claim: label it in-progress, move it to a started state unless it is in
+  // one, and assign the viewer only when nobody is assigned: the assignee
   // stays the human's.
   start(t: Ticket): Promise<void>;
   comment(id: string, body: string): Promise<void>;
@@ -102,7 +102,7 @@ export interface Tracker {
   // `from` doesn't exist. Returns the new ticket's id.
   create(from: string, title: string, body: string): Promise<string>;
   // Back to the queue for a human: ready-for-human instead of ready-for-agent
-  // and in-progress.
+  // and in-progress, and in an unstarted state, which reopens a closed ticket.
   handBack(id: string): Promise<{ labelled: boolean }>;
   // Once its pull request merges: neither ready-for-agent nor in-progress.
   release(id: string): Promise<void>;

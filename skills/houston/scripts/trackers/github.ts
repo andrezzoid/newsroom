@@ -1,7 +1,8 @@
 // GitHub Issues adapter, through `gh api` REST on repository-scoped routes so
 // it works in cloud sessions, which block GraphQL and cross-repo search.
-// GitHub has no workflow states: an open issue labelled in-progress is
-// started, any other open issue is queued.
+// An issue's status is its workflow state, as a Linear ticket's is. An issue
+// without one reads from its labels and how it closed: an open issue labelled
+// in-progress is started, any other open issue is queued.
 
 import { api, comments, type GhPull, paginate, viewer as forgeViewer } from "../forge.ts";
 import { CLAIMED_LABEL, HUMAN_LABEL, READY_LABEL, ticketsOfPr } from "../tickets.ts";
@@ -15,6 +16,7 @@ import {
   type Ticket,
   type TicketComment,
   type TicketRef,
+  type TicketState,
   type Tracker,
 } from "./types.ts";
 
@@ -44,6 +46,9 @@ export type GhIssue = {
   repository_url?: string;
   state: "open" | "closed";
   state_reason?: string | null;
+  // GitHub's own workflow state. Null on an issue nobody has given one since
+  // the repository got statuses, and missing where it has none.
+  status?: { name: string; category: string } | null;
   // GitHub's schema allows a label as a bare name too.
   labels?: (string | { name: string })[];
   created_at: string;
@@ -56,6 +61,23 @@ export type GhIssue = {
   pull_request?: { merged_at?: string | null };
 };
 type GhIssueEvent = { event: string; label?: { name?: string }; created_at: string };
+
+// By category, not by name, as Linear's states read by type. A category missing
+// here, which GitHub may add while statuses are in preview, reads as no status.
+const STATE: Record<string, TicketState> = {
+  backlog: "queued",
+  planned: "queued",
+  started: "started",
+  completed: "done",
+  not_planned: "canceled",
+  duplicate: "canceled",
+};
+
+// The state of an issue without a status.
+function stateWithoutStatus(issue: GhIssue, labels: string[]): TicketState {
+  if (issue.state === "open") return labels.includes(CLAIMED_LABEL) ? "started" : "queued";
+  return STATE[issue.state_reason ?? "completed"] ?? "done";
+}
 
 function repoOfUrl(url: string | undefined, fallback: string): string {
   const m = /repos\/([\w.-]+\/[\w.-]+)$/.exec(url ?? "");
@@ -72,7 +94,6 @@ export function toTicket(
     String(typeof l === "string" ? l : l.name).toLowerCase(),
   );
   const closed = issue.state === "closed";
-  const started = !closed && labels.includes(CLAIMED_LABEL);
   const subs = issue.sub_issues_summary;
   return {
     id: `${repo}#${issue.number}`,
@@ -80,14 +101,10 @@ export function toTicket(
     title: issue.title,
     body: issue.body ?? "",
     url: issue.html_url,
-    state: closed
-      ? issue.state_reason === "not_planned"
-        ? "canceled"
-        : "done"
-      : started
-        ? "started"
-        : "queued",
-    stateName: closed ? "closed" : started ? CLAIMED_LABEL : "open",
+    state: STATE[issue.status?.category ?? ""] ?? stateWithoutStatus(issue, labels),
+    stateName:
+      issue.status?.name ??
+      (!closed && labels.includes(CLAIMED_LABEL) ? CLAIMED_LABEL : issue.state),
     labels,
     repo,
     branchName: issueBranch(issue.number, slug(issue.title)),
@@ -229,7 +246,8 @@ export class GithubTracker implements Tracker {
       const prs = paginate<GhPull>(`repos/${repo}/pulls?state=open`);
       for (const i of this.issues(repo, "state=open")) {
         let t = toTicket(i, repo, [], me);
-        if (t.state === "queued" && t.labels.includes(READY_LABEL)) t = this.full(repo, i);
+        if (t.labels.includes(READY_LABEL) && !t.labels.includes(CLAIMED_LABEL))
+          t = this.full(repo, i);
         t.prs = closing(prs, t.id);
         out.push(t);
       }
@@ -273,6 +291,17 @@ export class GithubTracker implements Tracker {
         method: "POST",
         body: { labels: [CLAIMED_LABEL] },
       });
+    // Last, and from a fresh read: GitHub moves an issue to Todo when someone is
+    // assigned. One in another started status, such as In review, stays there.
+    if (this.issue(repo, number).status?.category !== "started")
+      this.setStatus(t.id, "In progress");
+  }
+
+  // GitHub takes a status by name, and ignores one where the repository has no
+  // statuses. An open status reopens a closed issue.
+  private setStatus(id: string, status: "In progress" | "Todo"): void {
+    const { repo, number } = parseId(id);
+    api(`repos/${repo}/issues/${number}`, { method: "PATCH", body: { status } });
   }
 
   async comment(id: string, body: string): Promise<void> {
@@ -295,6 +324,7 @@ export class GithubTracker implements Tracker {
       method: "POST",
       body: { labels: [HUMAN_LABEL] },
     });
+    this.setStatus(id, "Todo");
     return { labelled: true };
   }
 
@@ -314,13 +344,13 @@ export class GithubTracker implements Tracker {
     const out: { ticket: Ticket; readyAt: string | null }[] = [];
     for (const repo of this.repos) {
       for (const i of this.issues(repo, `state=closed&since=${since}`)) {
-        if (i.state_reason === "not_planned" || Date.parse(i.closed_at ?? "") < Date.parse(since))
-          continue;
+        const ticket = toTicket(i, repo, [], me);
+        if (ticket.state !== "done" || Date.parse(i.closed_at ?? "") < Date.parse(since)) continue;
         const labelled = paginate<GhIssueEvent>(`repos/${repo}/issues/${i.number}/events`).filter(
           (e) => e.event === "labeled" && e.label?.name?.toLowerCase() === READY_LABEL,
         );
         out.push({
-          ticket: toTicket(i, repo, [], me),
+          ticket,
           readyAt: labelled.at(-1)?.created_at ?? null,
         });
       }
