@@ -28,7 +28,7 @@ Done means every acceptance criterion has deterministic proof, every gate the re
 
     - Before you write code, call the Skill tool with "principle-paved-path", "principle-comments-as-design", "principle-deep-module-design" and "principle-define-errors-away".
 
-7. Call the Skill tool with "code-review" (args: max), "security-review" and "complexity-red-flags", then call it with "protocol-dispositions" and give every finding a disposition. Done when each has run, or you have recorded why it does not apply, and every finding has a disposition.
+7. Call the Skill tool with "code-review" (args: max), "security-review" and "complexity-red-flags", then call it with "protocol-dispositions" and give every finding a disposition. Done when each has returned its findings, or you have recorded why it does not apply, and every finding has a disposition.
 
 8. Call the Skill tool with "poke-holes" on the final solution. Done when a fresh pass over every fix that changes behaviour finds no new fix-now finding.
 
