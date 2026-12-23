@@ -1,3 +1,24 @@
 {
-  "extends": "./.claude-plugin/types/tsconfig.json"
+  // The options Claude Code gives a mod, except typeRoots, types, include and
+  // skipLibCheck. It writes its own to .claude-plugin/types when an interactive
+  // session loads the mod, but git ignores that folder, so a fresh clone can't
+  // extend them.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "jsx": "react",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "Fragment",
+
+    // The plugin API. scripts/gates.sh puts it in node_modules/@types: run that
+    // when tsc or an editor can't find it.
+    "types": ["claude-code"],
+    // On, this would skip the mod's own types/index.d.ts too.
+    "skipLibCheck": false,
+  },
 }
