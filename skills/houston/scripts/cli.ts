@@ -33,6 +33,7 @@ import {
   type Report,
   type ReportKind,
   ticketsOfPr,
+  stranded,
   undelivered,
   TRIAGE_LABEL,
 } from "./tickets.ts";
@@ -433,6 +434,8 @@ async function missionStart(a: Args) {
   if (ticket.labels.includes(CLAIMED_LABEL)) {
     const held = latestClaim(comments);
     if (held && me.key && held.body.includes(me.key)) {
+      // The first start may have failed halfway, so finish what it left out.
+      await tracker.start(ticket);
       print(a, summary(ticket), () => `${id} is already claimed by this session`);
       return 0;
     }
@@ -572,6 +575,20 @@ async function sortTicket(t: Ticket): Promise<Sorted> {
           inboxItem(
             t,
             `blocked by ${gone.map(nameBlocker).join(", ")}: close this ticket or drop the blocker`,
+          ),
+        ],
+        agent: [],
+      };
+    if (
+      stranded(t) &&
+      lostSignal(t.updatedAt) &&
+      !(t.repo && forge.openPrs(t.repo, t.branchName, t.prs).length)
+    )
+      return {
+        human: [
+          inboxItem(
+            t,
+            `${t.stateName}, but no claim, no pull request Houston can see and no signal for over ${LOST_SIGNAL}: if nobody is on it, move it back to an unstarted state for an agent to take`,
           ),
         ],
         agent: [],
@@ -898,7 +915,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission next": {
     usage: "mission next [--repo o/r | --here] [--max N] [--json]",
-    about: `tickets labelled ${READY_LABEL} whose blockers are done, best first`,
+    about: `tickets labelled ${READY_LABEL}, not started, whose blockers are done, best first`,
     run: missionNext,
   },
   "mission show": {
@@ -908,7 +925,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission start": {
     usage: "mission start <ID> [--repo o/r] [--take-over]",
-    about: `claim it: label it ${CLAIMED_LABEL} for this session; exit 3 if another session holds it, or it is blocked or not ${READY_LABEL}`,
+    about: `claim it: label it ${CLAIMED_LABEL} for this session and move it to a started state; exit 3 if another session holds it, or it is blocked or not ${READY_LABEL}`,
     run: missionStart,
   },
   "mission followup": {
@@ -923,7 +940,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission hold": {
     usage: "mission hold <ID> [--repo o/r] (--body TEXT | --body-file F)",
-    about: `hand it back: post a "Handed back ·" report and relabel it ${HUMAN_LABEL}`,
+    about: `hand it back: post a "Handed back ·" report, relabel it ${HUMAN_LABEL} and move it to an unstarted state`,
     run: missionHold,
   },
   "pr status": {

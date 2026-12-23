@@ -87,6 +87,12 @@ export function readiness(t: Ticket, opts: { repo?: string } = {}): Readiness {
   return { ready: true };
 }
 
+// Whether the ticket could be built but sits in a started state with no claim.
+// readiness() leaves it to whoever moved it there, but one that only lost its
+// claim label keeps that state too, and then nobody works on it.
+export const stranded = (t: Ticket) =>
+  claimable(t).ready && !t.labels.includes(CLAIMED_LABEL) && t.state === "started";
+
 // Priority 1 urgent … 4 low, 0 none; none sorts last, then oldest first.
 export function byPriority(a: Ticket, b: Ticket): number {
   const pa = a.priority === 0 ? 5 : a.priority;

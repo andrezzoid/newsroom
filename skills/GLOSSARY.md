@@ -49,7 +49,7 @@ The `in-progress` label an agent adds to a ticket before it builds, so no other 
 _Avoid_: Assign, lock
 
 **Lost signal**:
-A claimed ticket or a broken pull request with no activity for over 3 hours, whose session has most likely gone. Another session may take it over.
+A claimed ticket or a broken pull request with no activity for over 3 hours, whose session has most likely gone. Another session may take it over. A started ticket that nobody claimed can lose signal too, but the user decides whether it goes back to the queue.
 _Avoid_: Quiet, stale, stalled
 
 **Phase**:

@@ -1494,6 +1494,7 @@ describe("GitHub Issues tickets", () => {
       "POST repos/o/r/issues/12/labels": [],
       "DELETE repos/o/r/issues/12/labels/ready-for-agent": [],
       "DELETE repos/o/r/issues/12/labels/in-progress": [],
+      "PATCH repos/o/r/issues/12": {},
     });
   });
 
@@ -1799,6 +1800,197 @@ describe("GitHub Issues tickets", () => {
     expect(sent("POST", "repos/o/r/issues/12/comments")[0]?.body).toMatch(
       /^Claimed by a local session on .+\.$/,
     );
+  });
+
+  describe("the status", () => {
+    const status = (name: string, category: string) => ({ status: { name, category } });
+    const issue = (over: Parameters<typeof githubIssue>[0]) =>
+      routes({ ...current(), "GET repos/o/r/issues/12": githubIssue({ number: 12, ...over }) });
+    const statusesSent = () => sent("PATCH", "repos/o/r/issues/12");
+    const claimed = { labels: ["ready-for-agent", "in-progress"] };
+    const hold = () => {
+      const report = join(dir, "report.md");
+      writeFileSync(report, "**Handed back · criterion 2 cannot hold**");
+      return run(["mission", "hold", "o/r#12", "--body-file", report], gh);
+    };
+
+    test("start moves the issue to In progress", async () => {
+      issue(status("Todo", "planned"));
+      const r = await run(["mission", "start", "o/r#12"], gh);
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      expect(statusesSent()).toEqual([{ status: "In progress" }]);
+    });
+
+    test("a take-over moves a claimed issue without a status to In progress", async () => {
+      issue(claimed);
+      expect((await run(["mission", "start", "o/r#12", "--take-over"], gh)).code).toBe(0);
+      expect(statusesSent()).toEqual([{ status: "In progress" }]);
+    });
+
+    test("a take-over leaves an issue In review there", async () => {
+      issue({ ...claimed, ...status("In review", "started") });
+      expect((await run(["mission", "start", "o/r#12", "--take-over"], gh)).code).toBe(0);
+      expect(statusesSent()).toEqual([]);
+    });
+
+    test("hold moves the issue back to Todo", async () => {
+      issue({ ...claimed, ...status("In progress", "started") });
+      const r = await hold();
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      expect(statusesSent()).toEqual([{ status: "Todo" }]);
+    });
+
+    test("hold leaves a closed issue closed, since an open status would reopen it", async () => {
+      issue({ ...claimed, state: "closed", ...status("Not planned", "not_planned") });
+      expect((await hold()).code).toBe(0);
+      expect(statusesSent()).toEqual([]);
+    });
+
+    test("a status GitHub refuses is named on stderr, and the claim and the hand-back still land", async () => {
+      const { "PATCH repos/o/r/issues/12": _, ...refusing } = current();
+      routes(refusing);
+      const start = await run(["mission", "start", "o/r#12"], gh);
+      expect(start.code).toBe(0);
+      expect(start.err).toContain("o/r#12 did not move to In progress");
+      expect(sent("POST", "repos/o/r/issues/12/comments")[0]?.body).toMatch(/^Claimed by /);
+      const held = await hold();
+      expect(held.code).toBe(0);
+      expect(held.err).toContain("o/r#12 did not move to Todo");
+      expect(held.out).toContain("handed o/r#12 back");
+    });
+
+    test("a ready ticket left In progress with no claim waits on the user once it lost signal", async () => {
+      const list = async (updated_at: string) => {
+        routes({
+          ...current(),
+          "GET repos/o/r/issues?state=open": [
+            githubIssue({ number: 12, updated_at, ...status("In progress", "started") }),
+          ],
+        });
+        const r = await run(["inbox", "--json"], gh);
+        expect(r.err).toBe("");
+        return json<Inbox>(r.out);
+      };
+      expect(await list(hoursAgo(1))).toEqual({ human: [], agent: [] });
+      const lost = await list(hoursAgo(4));
+      expect(lost.agent).toEqual([]);
+      expect(lost.human.map((i) => [i.id, i.why])).toEqual([
+        [
+          "o/r#12",
+          "In progress, but no claim, no pull request Houston can see and no signal for over 3h: if nobody is on it, move it back to an unstarted state for an agent to take",
+        ],
+      ]);
+      const unlisted = async (over: Parameters<typeof githubIssue>[0]) => {
+        routes({
+          ...current(),
+          "GET repos/o/r/issues?state=open": [
+            githubIssue({
+              number: 12,
+              updated_at: hoursAgo(4),
+              ...status("In review", "started"),
+              ...over,
+            }),
+          ],
+        });
+        expect(json<Inbox>((await run(["inbox", "--json"], gh)).out).human).toEqual([]);
+      };
+      await unlisted({ assignees: [{ login: "rita" }] });
+      routes({
+        ...current(),
+        "GET repos/o/r/pulls?state=open": [
+          pull(8, { body: "Closes #12", head: { sha: SHA, ref: "fix-the-thing" } }),
+        ],
+        "GET repos/o/r/pulls/8": pull(8),
+      });
+      await unlisted({});
+    });
+
+    test("start again from the session that holds the claim retries a status that failed", async () => {
+      const { "PATCH repos/o/r/issues/12": patch, ...refusing } = current();
+      routes(refusing);
+      const env = { ...gh, CLAUDE_CODE_SESSION_ID: "sess-1" };
+      await run(["mission", "start", "o/r#12"], env);
+      routes({ ...current(), "PATCH repos/o/r/issues/12": patch });
+      issue(claimed);
+      const again = await run(["mission", "start", "o/r#12"], env);
+      expect(again.err).toBe("");
+      expect(again.code).toBe(0);
+      expect(statusesSent()).toEqual([{ status: "In progress" }, { status: "In progress" }]);
+      expect(sent("POST", "repos/o/r/issues/12/comments").length).toBe(1);
+    });
+
+    test("a ready ticket In progress still names its undelivered blocker", async () => {
+      routes({
+        ...current(),
+        "GET repos/o/r/issues?state=open": [
+          githubIssue({
+            number: 12,
+            body: "Blocked by: #31",
+            ...status("In progress", "started"),
+          }),
+        ],
+        "GET repos/o/r/issues/31": githubIssue({
+          number: 31,
+          state: "closed",
+          state_reason: "not_planned",
+        }),
+      });
+      const d = json<Inbox>((await run(["inbox", "--human", "--json"], gh)).out);
+      expect(d.human[0]?.why).toContain("blocked by o/r#31 (closed as not planned)");
+    });
+  });
+
+  test("next leaves out a ready ticket that a person moved to In progress", async () => {
+    routes({
+      ...current(),
+      "GET repos/o/r/issues?state=open": [
+        githubIssue({ number: 12, status: { name: "In progress", category: "started" } }),
+        githubIssue({ number: 13, status: { name: "Backlog", category: "backlog" } }),
+        githubIssue({ number: 14, status: { name: "Todo", category: "planned" } }),
+        // The category decides, whatever the name.
+        githubIssue({ number: 17, status: { name: "Todo", category: "started" } }),
+      ],
+      "GET repos/o/r/issues/14/sub_issues": [],
+    });
+    const r = await run(["mission", "next", "--json"], gh);
+    expect(r.err).toBe("");
+    const d = json<Next>(r.out);
+    expect(d.ready.map((t) => t.id)).toEqual(["o/r#13", "o/r#14"]);
+    expect(d.skipped).toEqual([
+      { id: "o/r#12", reason: "state is In progress" },
+      { id: "o/r#17", reason: "state is Todo" },
+    ]);
+  });
+
+  test("show prints the issue's status", async () => {
+    routes({
+      ...current(),
+      "GET repos/o/r/issues/12": githubIssue({
+        number: 12,
+        labels: ["ready-for-agent", "in-progress"],
+        status: { name: "In review", category: "started" },
+      }),
+    });
+    const r = await run(["mission", "show", "o/r#12"], gh);
+    expect(r.err).toBe("");
+    expect(r.out).toMatch(/^ {2}state In review · /m);
+  });
+
+  test("show prints the state of an issue without a status from its labels and whether it closed", async () => {
+    const shown = async (over: Parameters<typeof githubIssue>[0]) => {
+      routes({
+        ...current(),
+        "GET repos/o/r/issues/12": githubIssue({ number: 12, status: null, ...over }),
+      });
+      const r = await run(["mission", "show", "o/r#12"], gh);
+      expect(r.err).toBe("");
+      return /^ {2}state (.*?) · /m.exec(r.out)?.[1];
+    };
+    expect(await shown({})).toBe("open");
+    expect(await shown({ labels: ["ready-for-agent", "in-progress"] })).toBe("in-progress");
+    expect(await shown({ state: "closed", state_reason: "completed" })).toBe("closed");
   });
 
   test("start leaves the assignee of a ticket assigned to the viewer", async () => {
@@ -2399,6 +2591,44 @@ describe("stats", () => {
     expect(json<Stats>(r.out).done.tickets.map((t) => [t.id, t.readyToDoneHours])).toEqual([
       ["o/r#11", 26],
     ]);
+  });
+
+  test("a GitHub issue that closed as a duplicate or as not planned is not done", async () => {
+    const closed = (number: number, state_reason: string, name?: string) =>
+      githubIssue({
+        number,
+        state: "closed",
+        state_reason,
+        closed_at: hoursAgo(4),
+        labels: [],
+        ...(name ? { status: { name, category: name.toLowerCase().replace(" ", "_") } } : {}),
+      });
+    routes({
+      "GET repos/o/r/issues?state=open": [],
+      "GET repos/o/r/pulls?state=open": [],
+      "GET repos/o/r/issues": [
+        { ...closed(11, "completed"), status: { name: "Done", category: "completed" } },
+        closed(12, "duplicate", "Duplicate"),
+        closed(13, "duplicate"),
+        closed(14, "not_planned", "Not planned"),
+        closed(15, "not_planned"),
+        closed(16, "completed"),
+      ],
+      ...Object.fromEntries(
+        [11, 12, 13, 14, 15, 16].flatMap((n): [string, unknown][] => [
+          [`GET repos/o/r/issues/${n}`, githubIssue({ number: n })],
+          [`GET repos/o/r/issues/${n}/events`, []],
+          [`GET repos/o/r/issues/${n}/comments`, []],
+        ]),
+      ),
+      "GET repos/o/r/pulls?state=closed&sort=updated&direction=desc": [],
+    });
+    const r = await run(["stats", "--json", "--since", "48h"], {
+      HOUSTON_GITHUB_REPOS: "o/r",
+      LINEAR_API_KEY: "",
+    });
+    expect(r.err).toBe("");
+    expect(json<Stats>(r.out).done.tickets.map((t) => t.id)).toEqual(["o/r#11", "o/r#16"]);
   });
 
   test("a since it cannot read is a usage error", async () => {
