@@ -94,7 +94,8 @@ export interface Tracker {
   comments(id: string): Promise<TicketComment[]>;
   // The claim: label it in-progress, move it to a started state unless it is in
   // one, and assign the viewer only when nobody is assigned: the assignee
-  // stays the human's.
+  // stays the human's. Run again on a claimed ticket, it writes only what is
+  // missing.
   start(t: Ticket): Promise<void>;
   comment(id: string, body: string): Promise<void>;
   // A new ticket beside `from`, in its repository or team, with no labels.

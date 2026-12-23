@@ -1879,9 +1879,46 @@ describe("GitHub Issues tickets", () => {
       expect(lost.human.map((i) => [i.id, i.why])).toEqual([
         [
           "o/r#12",
-          "In progress, but unclaimed and no signal for over 3h: move it back to an unstarted state for an agent to take",
+          "In progress, but no claim, no pull request and no signal for over 3h: if nobody is on it, move it back to an unstarted state for an agent to take",
         ],
       ]);
+      const unlisted = async (over: Parameters<typeof githubIssue>[0]) => {
+        routes({
+          ...current(),
+          "GET repos/o/r/issues?state=open": [
+            githubIssue({
+              number: 12,
+              updated_at: hoursAgo(4),
+              ...status("In review", "started"),
+              ...over,
+            }),
+          ],
+        });
+        expect(json<Inbox>((await run(["inbox", "--json"], gh)).out).human).toEqual([]);
+      };
+      await unlisted({ assignees: [{ login: "rita" }] });
+      routes({
+        ...current(),
+        "GET repos/o/r/pulls?state=open": [
+          pull(8, { body: "Closes #12", head: { sha: SHA, ref: "fix-the-thing" } }),
+        ],
+        "GET repos/o/r/pulls/8": pull(8),
+      });
+      await unlisted({});
+    });
+
+    test("start again from the session that holds the claim retries a status that failed", async () => {
+      const { "PATCH repos/o/r/issues/12": patch, ...refusing } = current();
+      routes(refusing);
+      const env = { ...gh, CLAUDE_CODE_SESSION_ID: "sess-1" };
+      await run(["mission", "start", "o/r#12"], env);
+      routes({ ...current(), "PATCH repos/o/r/issues/12": patch });
+      issue(claimed);
+      const again = await run(["mission", "start", "o/r#12"], env);
+      expect(again.err).toBe("");
+      expect(again.code).toBe(0);
+      expect(statusesSent()).toEqual([{ status: "In progress" }, { status: "In progress" }]);
+      expect(sent("POST", "repos/o/r/issues/12/comments").length).toBe(1);
     });
 
     test("a ready ticket In progress still names its undelivered blocker", async () => {
@@ -1912,6 +1949,8 @@ describe("GitHub Issues tickets", () => {
         githubIssue({ number: 12, status: { name: "In progress", category: "started" } }),
         githubIssue({ number: 13, status: { name: "Backlog", category: "backlog" } }),
         githubIssue({ number: 14, status: { name: "Todo", category: "planned" } }),
+        // The category decides, whatever the name.
+        githubIssue({ number: 17, status: { name: "Todo", category: "started" } }),
       ],
       "GET repos/o/r/issues/14/sub_issues": [],
     });
@@ -1919,7 +1958,10 @@ describe("GitHub Issues tickets", () => {
     expect(r.err).toBe("");
     const d = json<Next>(r.out);
     expect(d.ready.map((t) => t.id)).toEqual(["o/r#13", "o/r#14"]);
-    expect(d.skipped).toEqual([{ id: "o/r#12", reason: "state is In progress" }]);
+    expect(d.skipped).toEqual([
+      { id: "o/r#12", reason: "state is In progress" },
+      { id: "o/r#17", reason: "state is Todo" },
+    ]);
   });
 
   test("show prints the issue's status", async () => {

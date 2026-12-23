@@ -434,6 +434,8 @@ async function missionStart(a: Args) {
   if (ticket.labels.includes(CLAIMED_LABEL)) {
     const held = latestClaim(comments);
     if (held && me.key && held.body.includes(me.key)) {
+      // The first start may have failed halfway, so finish what it left out.
+      await tracker.start(ticket);
       print(a, summary(ticket), () => `${id} is already claimed by this session`);
       return 0;
     }
@@ -577,12 +579,16 @@ async function sortTicket(t: Ticket): Promise<Sorted> {
         ],
         agent: [],
       };
-    if (stranded(t) && lostSignal(t.updatedAt))
+    if (
+      stranded(t) &&
+      lostSignal(t.updatedAt) &&
+      !(t.repo && forge.openPrs(t.repo, t.branchName, t.prs).length)
+    )
       return {
         human: [
           inboxItem(
             t,
-            `${t.stateName}, but unclaimed and no signal for over ${LOST_SIGNAL}: move it back to an unstarted state for an agent to take`,
+            `${t.stateName}, but no claim, no pull request and no signal for over ${LOST_SIGNAL}: if nobody is on it, move it back to an unstarted state for an agent to take`,
           ),
         ],
         agent: [],
