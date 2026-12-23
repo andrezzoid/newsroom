@@ -33,6 +33,7 @@ import {
   type Report,
   type ReportKind,
   ticketsOfPr,
+  stranded,
   undelivered,
   TRIAGE_LABEL,
 } from "./tickets.ts";
@@ -576,6 +577,16 @@ async function sortTicket(t: Ticket): Promise<Sorted> {
         ],
         agent: [],
       };
+    if (stranded(t) && lostSignal(t.updatedAt))
+      return {
+        human: [
+          inboxItem(
+            t,
+            `${t.stateName}, but unclaimed and no signal for over ${LOST_SIGNAL}: move it back to an unstarted state for an agent to take`,
+          ),
+        ],
+        agent: [],
+      };
     return { human: [], agent: [] };
   }
   const comments = await trackerFor(t.id).comments(t.id);
@@ -898,7 +909,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission next": {
     usage: "mission next [--repo o/r | --here] [--max N] [--json]",
-    about: `tickets labelled ${READY_LABEL} whose blockers are done, best first`,
+    about: `tickets labelled ${READY_LABEL}, not started, whose blockers are done, best first`,
     run: missionNext,
   },
   "mission show": {
@@ -908,7 +919,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission start": {
     usage: "mission start <ID> [--repo o/r] [--take-over]",
-    about: `claim it: label it ${CLAIMED_LABEL} for this session; exit 3 if another session holds it, or it is blocked or not ${READY_LABEL}`,
+    about: `claim it: label it ${CLAIMED_LABEL} for this session and move it to a started state; exit 3 if another session holds it, or it is blocked or not ${READY_LABEL}`,
     run: missionStart,
   },
   "mission followup": {
@@ -923,7 +934,7 @@ const COMMANDS: Record<string, Command> = {
   },
   "mission hold": {
     usage: "mission hold <ID> [--repo o/r] (--body TEXT | --body-file F)",
-    about: `hand it back: post a "Handed back ·" report and relabel it ${HUMAN_LABEL}`,
+    about: `hand it back: post a "Handed back ·" report, relabel it ${HUMAN_LABEL} and move it to an unstarted state`,
     run: missionHold,
   },
   "pr status": {

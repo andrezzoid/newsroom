@@ -73,10 +73,19 @@ const STATE: Record<string, TicketState> = {
   duplicate: "canceled",
 };
 
-// The state of an issue without a status.
-function stateWithoutStatus(issue: GhIssue, labels: string[]): TicketState {
-  if (issue.state === "open") return labels.includes(CLAIMED_LABEL) ? "started" : "queued";
-  return STATE[issue.state_reason ?? "completed"] ?? "done";
+// Only an issue closed as completed delivered its work: one closed as not
+// planned or as a duplicate did not. One closed before GitHub recorded reasons
+// has none, and counts as completed.
+const closedState = (issue: GhIssue): "done" | "canceled" =>
+  (issue.state_reason ?? "completed") === "completed" ? "done" : "canceled";
+
+function stateOf(issue: GhIssue, labels: string[]): Pick<Ticket, "state" | "stateName"> {
+  const state = STATE[issue.status?.category ?? ""];
+  if (issue.status && state) return { state, stateName: issue.status.name };
+  if (issue.state === "closed") return { state: closedState(issue), stateName: "closed" };
+  return labels.includes(CLAIMED_LABEL)
+    ? { state: "started", stateName: CLAIMED_LABEL }
+    : { state: "queued", stateName: "open" };
 }
 
 function repoOfUrl(url: string | undefined, fallback: string): string {
@@ -101,10 +110,7 @@ export function toTicket(
     title: issue.title,
     body: issue.body ?? "",
     url: issue.html_url,
-    state: STATE[issue.status?.category ?? ""] ?? stateWithoutStatus(issue, labels),
-    stateName:
-      issue.status?.name ??
-      (!closed && labels.includes(CLAIMED_LABEL) ? CLAIMED_LABEL : issue.state),
+    ...stateOf(issue, labels),
     labels,
     repo,
     branchName: issueBranch(issue.number, slug(issue.title)),
@@ -120,9 +126,7 @@ export function toTicket(
   };
 }
 
-// An issue as a blocker. GitHub records why an issue closed: completed, not
-// planned or duplicate. Only completed delivered the work. An issue closed
-// before GitHub recorded reasons has none, and counts as completed. A pull
+// An issue as a blocker, done only when it delivered (see closedState). A pull
 // request, which a Blocked by line can name as #12 or o/r#12, records no
 // reason: it delivered only if it merged.
 function toRef(id: string, issue: GhIssue): TicketRef {
@@ -140,7 +144,7 @@ function toRef(id: string, issue: GhIssue): TicketRef {
   return {
     id,
     title: issue.title,
-    state: reason === "completed" ? "done" : "canceled",
+    state: closedState(issue),
     stateName: `closed as ${reason.replaceAll("_", " ")}`,
   };
 }
@@ -291,17 +295,27 @@ export class GithubTracker implements Tracker {
         method: "POST",
         body: { labels: [CLAIMED_LABEL] },
       });
-    // Last, and from a fresh read: GitHub moves an issue to Todo when someone is
-    // assigned. One in another started status, such as In review, stays there.
-    if (this.issue(repo, number).status?.category !== "started")
-      this.setStatus(t.id, "In progress");
+    this.moveTo(t.id, "In progress");
   }
 
-  // GitHub takes a status by name, and ignores one where the repository has no
-  // statuses. An open status reopens a closed issue.
-  private setStatus(id: string, status: "In progress" | "Todo"): void {
+  // Moves an issue to a status, unless its status already means the same: one In
+  // review stays there when a session takes it over. The issue is read afresh,
+  // because assigning someone can change its status, and a claimed one without
+  // any status reads as started from its label. A closed issue stays as it is,
+  // since GitHub reopens it when it gets an open status. A failure is only named
+  // on stderr: the labels hold the claim and the hand-back, so a status that
+  // GitHub refuses must stop neither. Where a repository has no statuses, GitHub
+  // ignores the change.
+  private moveTo(id: string, status: "In progress" | "Todo"): void {
     const { repo, number } = parseId(id);
-    api(`repos/${repo}/issues/${number}`, { method: "PATCH", body: { status } });
+    const category = status === "Todo" ? "planned" : "started";
+    try {
+      const now = this.issue(repo, number);
+      if (now.state === "closed" || now.status?.category === category) return;
+      api(`repos/${repo}/issues/${number}`, { method: "PATCH", body: { status } });
+    } catch (e) {
+      console.error(`houston: ${id} did not move to ${status}: ${(e as Error).message}`);
+    }
   }
 
   async comment(id: string, body: string): Promise<void> {
@@ -324,7 +338,7 @@ export class GithubTracker implements Tracker {
       method: "POST",
       body: { labels: [HUMAN_LABEL] },
     });
-    this.setStatus(id, "Todo");
+    this.moveTo(id, "Todo");
     return { labelled: true };
   }
 

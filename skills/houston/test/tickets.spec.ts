@@ -484,7 +484,7 @@ describe("GitHub adapter", () => {
     ]);
   });
 
-  test("in-progress means started; closed means done unless not planned", () => {
+  test("without a status, in-progress means started; closed means done unless not planned or a duplicate", () => {
     expect(
       githubTicket(githubIssue({ labels: ["ready-for-agent", "In-Progress"] }), "o/r").state,
     ).toBe("started");
@@ -500,6 +500,9 @@ describe("GitHub adapter", () => {
     ).toMatchObject({ state: "done", completedAt: "2026-10-02T00:00:00Z" });
     expect(
       githubTicket(githubIssue({ state: "closed", state_reason: "not_planned" }), "o/r").state,
+    ).toBe("canceled");
+    expect(
+      githubTicket(githubIssue({ state: "closed", state_reason: "duplicate" }), "o/r").state,
     ).toBe("canceled");
   });
 

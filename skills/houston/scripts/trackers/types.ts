@@ -86,7 +86,8 @@ export interface Tracker {
   // What it reads, as preflight names it: "issues in o/r", "tickets in Linear".
   readonly scope: string;
   // Open tickets Houston reads: those with one of its labels, and new ones
-  // with none. Ready tickets come with their blockers and children.
+  // with none. Ready tickets that nobody claimed come with their blockers and
+  // children.
   open(): Promise<Ticket[]>;
   get(id: string): Promise<{ ticket: Ticket; comments: TicketComment[] }>;
   // Only the comments, for a caller that already holds the ticket from open().
@@ -102,7 +103,7 @@ export interface Tracker {
   // `from` doesn't exist. Returns the new ticket's id.
   create(from: string, title: string, body: string): Promise<string>;
   // Back to the queue for a human: ready-for-human instead of ready-for-agent
-  // and in-progress, and in an unstarted state, which reopens a closed ticket.
+  // and in-progress, and in an unstarted state.
   handBack(id: string): Promise<{ labelled: boolean }>;
   // Once its pull request merges: neither ready-for-agent nor in-progress.
   release(id: string): Promise<void>;
