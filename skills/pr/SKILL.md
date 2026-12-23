@@ -168,3 +168,7 @@ Execution-based evidence is A-tier. Test results, console output. Show the exact
 Describe whether it's a one-way or two-way door. You can walk back through two-way doors, but not one-way doors. A PR that is cheap to roll back is lower risk. Changes that involve destructive actions or hard-to-reverse decisions are one-way doors.
 
 The blast radius is the potential impact or scope of the changes introduced by this PR. Consider all possibilities. Examples are layout shift, breakages for consumers, mobile responsiveness, etc.
+
+## Lint
+
+Lint the title and the body before you open or edit the pull request. Write each one to its own Markdown file with the Write tool: prose-lint lists its alerts in the result. Fix each alert, or tell the user why not, and then post from those files.
