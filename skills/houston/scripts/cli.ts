@@ -588,7 +588,7 @@ async function sortTicket(t: Ticket): Promise<Sorted> {
         human: [
           inboxItem(
             t,
-            `${t.stateName}, but no claim, no pull request and no signal for over ${LOST_SIGNAL}: if nobody is on it, move it back to an unstarted state for an agent to take`,
+            `${t.stateName}, but no claim, no pull request Houston can see and no signal for over ${LOST_SIGNAL}: if nobody is on it, move it back to an unstarted state for an agent to take`,
           ),
         ],
         agent: [],

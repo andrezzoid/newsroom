@@ -1879,7 +1879,7 @@ describe("GitHub Issues tickets", () => {
       expect(lost.human.map((i) => [i.id, i.why])).toEqual([
         [
           "o/r#12",
-          "In progress, but no claim, no pull request and no signal for over 3h: if nobody is on it, move it back to an unstarted state for an agent to take",
+          "In progress, but no claim, no pull request Houston can see and no signal for over 3h: if nobody is on it, move it back to an unstarted state for an agent to take",
         ],
       ]);
       const unlisted = async (over: Parameters<typeof githubIssue>[0]) => {
